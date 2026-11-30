@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<title>Pong</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0f14; overflow: hidden;
+               touch-action: none; -webkit-user-select: none; user-select: none; }
+  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+"use strict";
+
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+
+const INSET = 8;   // gap between each bat and the screen edge (goal mouth)
+
+// ---------- state ----------
+let vw = 0, vh = 0;
+const state = { mode: "menu", pScore: 0, aScore: 0, target: 7,
+                serveTimer: 0, msg: "" };
+
+// player bats: bottom + left (green) — AI bats: top + right (red)
+const player = { x: 0, y: 0, w: 0, h: 12, speed: 0 };      // bottom, moves in x
+const pLeft  = { y: 0, len: 0, t: 12, speed: 0 };          // left,   moves in y
+const ai     = { x: 0, y: 0, w: 0, h: 12, speed: 0, errX: 0, errY: 0 }; // top, moves in x
+const aRight = { y: 0, len: 0, t: 10, speed: 0 };          // right,  moves in y
+const ball   = { x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, r: 6, speed: 0 };
+
+const clampN = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const clampRel = r => clampN(r, -1, 1);
+
+// ---------- sizing ----------
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const oldW = vw || innerWidth, oldH = vh || innerHeight;
+  vw = innerWidth; vh = innerHeight;
+  canvas.width  = Math.round(vw * dpr);
+  canvas.height = Math.round(vh * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  if (oldW && oldH) {                       // keep things placed after rotate/resize
+    const sx = vw / oldW, sy = vh / oldH;
+    ball.x *= sx; ball.y *= sy; ball.vx *= sx; ball.vy *= sy;
+    player.x *= sx; ai.x *= sx; pLeft.y *= sy; aRight.y *= sy;
+  }
+  player.w  = Math.max(56, Math.min(vw * 0.22, 110));
+  pLeft.len = Math.max(56, Math.min(vh * 0.22, 110));
+  ai.w      = player.w * 0.9;
+  aRight.len = pLeft.len * 0.9;
+  player.h = Math.max(10, vh * 0.018); ai.h = player.h;
+  pLeft.t = player.h; aRight.t = ai.h;
+  player.y = vh - INSET - player.h;
+  ai.y     = INSET;
+  player.speed = vh * 0.9;  pLeft.speed = vh * 0.9;
+  ai.speed     = vh * 0.5;  aRight.speed = vh * 0.5;
+  if (state.mode === "menu") {
+    player.x = ai.x = vw / 2; pLeft.y = aRight.y = vh / 2;
+  }
+}
+addEventListener("resize", resize);
+resize();
+
+// ---------- audio + haptics ----------
+let actx = null;
+function ensureAudio() {
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+        if (actx.state === "suspended") actx.resume(); } catch (e) {}
+}
+function beep(freq, dur = 0.05) {
+  if (!actx) return;
+  try {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = "square"; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.06, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
+    o.connect(g).connect(actx.destination);
+    o.start(); o.stop(actx.currentTime + dur);
+  } catch (e) {}
+}
+const vibrate = ms => { if (navigator.vibrate) navigator.vibrate(ms); };
+
+// ---------- input ----------
+// One finger steers both green bats: bottom bat follows X, left bat follows Y.
+let dragId = null;
+canvas.addEventListener("pointerdown", e => {
+  ensureAudio();
+  if (state.mode === "menu" || state.mode === "over") startRound();
+  if (dragId !== null) return;
+  dragId = e.pointerId;
+});
+addEventListener("pointermove", e => {
+  if (e.pointerId !== dragId) return;
+  player.x = clampN(e.clientX, player.w / 2, vw - player.w / 2);
+  pLeft.y  = clampN(e.clientY, pLeft.len / 2, vh - pLeft.len / 2);
+});
+const endDrag = e => { if (e.pointerId === dragId) dragId = null; };
+addEventListener("pointerup", endDrag);
+addEventListener("pointercancel", endDrag);
+document.addEventListener("touchmove", e => e.preventDefault(), { passive: false });
+
+const keys = {};
+addEventListener("keydown", e => keys[e.key] = true);
+addEventListener("keyup",   e => keys[e.key] = false);
+
+// ---------- game flow ----------
+function startRound() {
+  state.pScore = 0; state.aScore = 0;
+  state.mode = "point"; state.msg = "First to 7";
+  state.serveTimer = 0.9;
+}
+function serve() {                              // random direction — all sides are bats
+  ball.x = vw / 2; ball.y = vh / 2;
+  ball.speed = vh * 0.5;
+  const ang = Math.random() * Math.PI * 2;
+  ball.vx = Math.cos(ang) * ball.speed;
+  ball.vy = Math.sin(ang) * ball.speed;
+  ai.errX = ai.errY = 0;
+}
+function jitterAI() {                           // AI imperfection after player hits
+  ai.errX = (Math.random() * 2 - 1) * ai.w * 0.6;
+  ai.errY = (Math.random() * 2 - 1) * aRight.len * 0.6;
+}
+function score(who) {
+  beep(who === "player" ? 660 : 180, 0.15);
+  who === "player" ? state.pScore++ : state.aScore++;
+  state.msg = who === "player" ? "You score!" : "AI scores";
+  if (state.pScore >= state.target || state.aScore >= state.target) {
+    state.mode = "over";
+    state.msg = state.pScore > state.aScore ? "You win! 🏆" : "AI wins 🤖";
+    state.serveTimer = 1.4;
+  } else {
+    state.mode = "point"; state.serveTimer = 0.9;
+  }
+}
+function speedUp() { ball.speed = Math.min(ball.speed * 1.045, vh * 1.05); }
+
+// ---------- update ----------
+function update(dt) {
+  // keyboard: ← → / A D = bottom bat, ↑ ↓ / W S = left bat
+  if (keys.ArrowLeft  || keys.a) player.x -= player.speed * dt;
+  if (keys.ArrowRight || keys.d) player.x += player.speed * dt;
+  if (keys.ArrowUp    || keys.w) pLeft.y  -= pLeft.speed * dt;
+  if (keys.ArrowDown  || keys.s) pLeft.y  += pLeft.speed * dt;
+  player.x = clampN(player.x, player.w / 2, vw - player.w / 2);
+  pLeft.y  = clampN(pLeft.y,  pLeft.len / 2, vh - pLeft.len / 2);
+
+  if (state.mode === "point" || state.mode === "over") {
+    state.serveTimer -= dt;
+    if (state.serveTimer <= 0) {
+      if (state.mode === "over") startRound();
+      else { serve(); state.mode = "play"; }
+    }
+    return;
+  }
+  if (state.mode !== "play") return;
+
+  // AI bats: chase the ball when it's coming, drift to center otherwise
+  const topTarget    = ball.vy < 0 ? ball.x + ai.errX  : vw / 2;
+  const rightTarget  = ball.vx > 0 ? ball.y + ai.errY  : vh / 2;
+  ai.x    += clampN(topTarget   - ai.x,    -ai.speed * dt,     ai.speed * dt);
+  aRight.y += clampN(rightTarget - aRight.y, -aRight.speed * dt, aRight.speed * dt);
+  ai.x     = clampN(ai.x, ai.w / 2, vw - ai.w / 2);
+  aRight.y = clampN(aRight.y, aRight.len / 2, vh - aRight.len / 2);
+
+  ball.px = ball.x; ball.py = ball.y;
+  ball.x += ball.vx * dt; ball.y += ball.vy * dt;
+
+  // --- paddle collisions (swept checks so fast balls can't tunnel) ---
+  // bottom bat (player) — bounce upward
+  if (ball.vy > 0) {
+    const plane = player.y - ball.r;
+    if (ball.py <= plane && ball.y >= plane &&
+        Math.abs(ball.x - player.x) <= player.w / 2 + ball.r) {
+      speedUp();
+      const ang = clampRel((ball.x - player.x) / (player.w / 2)) * 0.85;
+      ball.vx = Math.sin(ang) * ball.speed;
+      ball.vy = -Math.cos(ang) * ball.speed;
+      ball.y = plane - 0.1;
+      jitterAI(); beep(520); vibrate(12);
+    }
+  }
+  // left bat (player) — bounce rightward
+  if (ball.vx < 0) {
+    const plane = INSET + pLeft.t + ball.r;
+    if (ball.px >= plane && ball.x <= plane &&
+        Math.abs(ball.y - pLeft.y) <= pLeft.len / 2 + ball.r) {
+      speedUp();
+      const ang = clampRel((ball.y - pLeft.y) / (pLeft.len / 2)) * 0.85;
+      ball.vy = Math.sin(ang) * ball.speed;
+      ball.vx = Math.cos(ang) * ball.speed;
+      ball.x = plane + 0.1;
+      jitterAI(); beep(520); vibrate(12);
+    }
+  }
+  // top bat (AI) — bounce downward
+  if (ball.vy < 0) {
+    const plane = ai.y + ai.h + ball.r;
+    if (ball.py >= plane && ball.y <= plane &&
+        Math.abs(ball.x - ai.x) <= ai.w / 2 + ball.r) {
+      speedUp();
+      const ang = clampRel((ball.x - ai.x) / (ai.w / 2)) * 0.85;
+      ball.vx = Math.sin(ang) * ball.speed;
+      ball.vy = Math.cos(ang) * ball.speed;
+      ball.y = plane + 0.1;
+      beep(340);
+    }
+  }
+  // right bat (AI) — bounce leftward
+  if (ball.vx > 0) {
+    const plane = vw - INSET - aRight.t - ball.r;
+    if (ball.px <= plane && ball.x >= plane &&
+        Math.abs(ball.y - aRight.y) <= aRight.len / 2 + ball.r) {
+      speedUp();
+      const ang = clampRel((ball.y - aRight.y) / (aRight.len / 2)) * 0.85;
+      ball.vy = Math.sin(ang) * ball.speed;
+      ball.vx = -Math.cos(ang) * ball.speed;
+      ball.x = plane - 0.1;
+      beep(340);
+    }
+  }
+
+  // --- no walls: ball exits wherever a bat misses ---
+  if (ball.y > vh + 30 || ball.x < -30) score("ai");       // past player's bottom/left
+  else if (ball.y < -30 || ball.x > vw + 30) score("player"); // past AI's top/right
+}
+
+// ---------- draw ----------
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+  else ctx.rect(x, y, w, h);
+  ctx.fill();
+}
+function draw() {
+  ctx.fillStyle = "#0b0f14";
+  ctx.fillRect(0, 0, vw, vh);
+
+  // faint goal lines behind each bat (green = yours, red = AI's)
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(74,222,128,.28)";
+  ctx.beginPath(); ctx.moveTo(2, 2); ctx.lineTo(vw - 2, 2 - 0); ctx.stroke(); // top uses red below
+  ctx.strokeStyle = "rgba(74,222,128,.28)";
+  ctx.beginPath(); ctx.moveTo(2, vh - 2); ctx.lineTo(vw - 2, vh - 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(2, 2); ctx.lineTo(2, vh - 2); ctx.stroke();
+  ctx.strokeStyle = "rgba(248,113,113,.28)";
+  ctx.beginPath(); ctx.moveTo(2, 2); ctx.lineTo(vw - 2, 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(vw - 2, 2); ctx.lineTo(vw - 2, vh - 2); ctx.stroke();
+
+  // center marker
+  ctx.strokeStyle = "rgba(255,255,255,.1)";
+  ctx.setLineDash([6, 10]);
+  ctx.beginPath();
+  ctx.arc(vw / 2, vh / 2, Math.min(vw, vh) * 0.12, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // scores
+  ctx.textAlign = "center";
+  ctx.font = `600 ${Math.round(vw * 0.1)}px system-ui, sans-serif`;
+  ctx.fillStyle = "#f87171";
+  ctx.fillText(state.aScore, vw / 2, vh * 0.34);
+  ctx.fillStyle = "#4ade80";
+  ctx.fillText(state.pScore, vw / 2, vh * 0.72);
+
+  // bats
+  ctx.fillStyle = "#f87171";
+  roundRect(ai.x - ai.w / 2, ai.y, ai.w, ai.h, ai.h / 2);                       // top
+  roundRect(vw - INSET - aRight.t, aRight.y - aRight.len / 2, aRight.t, aRight.len, aRight.t / 2); // right
+  ctx.fillStyle = "#4ade80";
+  roundRect(player.x - player.w / 2, player.y, player.w, player.h, player.h / 2); // bottom
+  roundRect(INSET, pLeft.y - pLeft.len / 2, pLeft.t, pLeft.len, pLeft.t / 2);     // left
+
+  // ball
+  if (state.mode === "play") {
+    ctx.save();
+    ctx.shadowColor = "#fff"; ctx.shadowBlur = 12;
+    ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  // overlays
+  if (state.mode === "menu") {
+    ctx.fillStyle = "#fff";
+    ctx.font = `800 ${Math.round(vw * 0.18)}px system-ui, sans-serif`;
+    ctx.fillText("PONG", vw / 2, vh * 0.26);
+    ctx.fillStyle = "rgba(255,255,255,.6)";
+    ctx.font = `500 ${Math.round(vw * 0.045)}px system-ui, sans-serif`;
+    ctx.fillText("Tap to play", vw / 2, vh * 0.33);
+    ctx.fillText("Drag: bottom bat follows X, left bat follows Y", vw / 2, vh * 0.55);
+  } else if (state.mode !== "play" && state.msg) {
+    ctx.fillStyle = "rgba(255,255,255,.9)";
+    ctx.font = `700 ${Math.round(vw * 0.07)}px system-ui, sans-serif`;
+    ctx.fillText(state.msg, vw / 2, vh / 2);
+    if (state.mode === "over") {
+      ctx.fillStyle = "rgba(255,255,255,.5)";
+      ctx.font = `500 ${Math.round(vw * 0.04)}px system-ui, sans-serif`;
+      ctx.fillText("Tap to play again", vw / 2, vh * 0.56);
+    }
+  }
+}
+
+// ---------- loop ----------
+let last = performance.now();
+function frame(t) {
+  const dt = Math.min((t - last) / 1000, 0.04);
+  last = t;
+  update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
