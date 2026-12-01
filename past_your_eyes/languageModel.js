@@ -9,10 +9,10 @@
   const UNIGRAM_LOGPROB = {
     "the": -1.2, "a": -1.5, "in": -1.7, "to": -1.7, "of": -1.8, "and": -1.8,
     "your": -2.1, "you": -2.0, "i": -2.0, "is": -2.0, "for": -2.1, "on": -2.2,
-    "past": -2.8, "eyes": -2.9, "ice": -3.0, "cream": -3.1, "scream": -3.3,
-    "wreck": -3.4, "nice": -2.7, "beach": -3.1, "peach": -3.4, "speech": -3.2,
-    "youth": -3.3, "asia": -3.4, "light": -2.8, "house": -2.7, "fork": -3.5,
-    "handles": -3.4, "candles": -3.5, "let": -2.6, "us": -2.5, "deep": -2.9,
+    "past": -2.8, "eyes": -2.9, "ice": -2.8, "cream": -2.9, "scream": -3.1,
+    "wreck": -3.1, "wreak": -3.5, "nice": -2.6, "beach": -2.9, "peach": -3.3, "speech": -3.1,
+    "youth": -3.2, "asia": -3.3, "light": -2.8, "house": -2.7, "fork": -3.3,
+    "handles": -3.3, "candles": -3.3, "let": -2.6, "us": -2.5, "deep": -2.9,
     "end": -2.7, "ants": -3.5, "dent": -3.6, "insects": -3.5, "cat": -3.0,
     "log": -3.4, "dog": -3.0, "car": -2.8, "pet": -3.3, "see": -2.4, "sea": -3.0,
     "sun": -3.0, "son": -3.0, "ten": -2.9, "ace": -3.5, "get": -2.4, "her": -2.3,
@@ -32,18 +32,30 @@
   };
 
   /**
-   * Bigram transition bonuses rewarding natural word pairings.
+   * Bigram transition bonuses rewarding natural word pairings and classic idioms.
    */
   const BIGRAM_BONUS = {
-    "past your": 2.8, "your eyes": 3.0, "wreck a": 2.6, "a nice": 2.8,
-    "nice beach": 2.7, "nice peach": 2.4, "i scream": 3.0, "ice cream": 3.2,
-    "youth in": 2.6, "in asia": 2.8, "light house": 2.5, "fork handles": 2.9,
-    "four candles": 2.8, "let us": 2.9, "deep end": 2.8, "in dent": 2.0,
-    "in sects": 2.1, "cat a": 1.8, "a log": 2.4, "dog ma": 2.0, "car pet": 2.2,
-    "see sun": 2.0, "ten ace": 1.8, "to get": 2.8, "get her": 2.7, "sin tax": 2.8,
-    "well come": 2.5, "awe some": 2.2, "hen some": 1.8, "kid nap": 2.4,
-    "pan the": 2.0, "dough nate": 2.3, "man date": 2.4, "candy date": 2.5,
-    "clean nick": 2.1, "play says": 2.2
+    "past your": 2.9, "your eyes": 3.1,
+    "wreck a": 3.0, "wreak a": 2.7, "a nice": 3.1, "nice beach": 3.2, "nice peach": 2.5,
+    "i scream": 3.5, "ice cream": 3.6,
+    "youth in": 2.7, "in asia": 2.9, "light house": 2.6,
+    "fork handles": 3.2, "four candles": 3.1,
+    "let us": 3.0, "deep end": 2.9, "in dent": 2.1, "in sects": 2.2,
+    "cat a": 1.9, "a log": 2.5, "dog ma": 2.1, "car pet": 2.3,
+    "see sun": 2.1, "ten ace": 1.9, "to get": 2.8, "get her": 2.8,
+    "sin tax": 2.9, "well come": 2.6, "awe some": 2.3, "hen some": 1.9,
+    "kid nap": 2.5, "pan the": 2.1, "dough nate": 2.4, "man date": 2.5,
+    "candy date": 2.6, "clean nick": 2.2, "play says": 2.3
+  };
+
+  /**
+   * Optional overrides for iconic multi-word mondegreens or non-phonetic puns.
+   */
+  const PHRASE_OVERRIDES = {
+    "recognize speech": ["wreck a nice beach", "wreak a nice beach"],
+    "wreck a nice beach": ["recognize speech"],
+    "ice cream": ["i scream"],
+    "i scream": ["ice cream"]
   };
 
   /**
@@ -79,9 +91,10 @@
       if (BIGRAM_BONUS[rightPair]) score += BIGRAM_BONUS[rightPair];
     }
 
-    // Normalize slightly by word count so multi-word phrases aren't unfairly penalized
-    return score / Math.pow(words.length, 0.65);
+    // Normalize by word count so 3- and 4-word phrases aren't penalized against single words
+    return score / Math.pow(words.length, 0.55);
   }
 
+  window.Mondegreen.PHRASE_OVERRIDES = PHRASE_OVERRIDES;
   window.Mondegreen.scoreBigramFit = scoreBigramFit;
 })();

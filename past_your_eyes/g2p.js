@@ -54,18 +54,35 @@
   }
 
   /**
-   * Looks up a word's phonemes in the lexicon, falling back to rule-based G2P.
+   * Returns all known pronunciation variants (as an array of phoneme arrays)
+   * for a word, falling back to rule-based G2P if out-of-vocabulary.
+   *
+   * @param {string} word
+   * @returns {string[][]}
+   */
+  function getWordPronunciations(word) {
+    const { LEXICON } = window.Mondegreen;
+    const clean = word.toLowerCase().replace(/^[^a-z']+|[^a-z']+$/g, "");
+    if (!clean) return [];
+
+    const entry = LEXICON[clean];
+    if (!entry) return [fallbackG2P(clean)];
+
+    // Support both single pronunciation ["AY", "S"] and multiple variants [["..."], ["..."]]
+    return Array.isArray(entry[0]) ? entry : [entry];
+  }
+
+  /**
+   * Returns the primary phoneme sequence for a word.
    *
    * @param {string} word
    * @returns {string[]}
    */
   function getWordPhonemes(word) {
-    const { LEXICON } = window.Mondegreen;
-    const clean = word.toLowerCase().replace(/^[^a-z']+|[^a-z']+$/g, "");
-    if (!clean) return [];
-    return LEXICON[clean] || fallbackG2P(clean);
+    return getWordPronunciations(word)[0] || [];
   }
 
   window.Mondegreen.fallbackG2P = fallbackG2P;
+  window.Mondegreen.getWordPronunciations = getWordPronunciations;
   window.Mondegreen.getWordPhonemes = getWordPhonemes;
 })();

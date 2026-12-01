@@ -300,7 +300,11 @@
     (() => {
       "use strict";
 
-      const { getWordPhonemes, findClosestMondegreens } = window.Mondegreen;
+      const {
+        getWordPronunciations,
+        findClosestMondegreens,
+        PHRASE_OVERRIDES
+      } = window.Mondegreen;
 
       const elements = {
         input: document.getElementById("inputText"),
@@ -316,7 +320,64 @@
       let toastTimer = null;
 
       /**
-       * Tokenizes input text, evaluates 2-word and 1-word phonetic windows,
+       * Evaluates all pronunciation combinations for a list of word tokens
+       * and merges ranked candidates across variants.
+       */
+      function matchWordWindow(wordTokens, prevWord, nextWord) {
+        const originalWords = wordTokens.map(t => t.raw);
+        const origPhrase = originalWords.join(" ").toLowerCase();
+
+        // Check multi-word override fast-path first (e.g., 4+ word lyric mondegreens)
+        const overrideAlts = PHRASE_OVERRIDES?.[origPhrase] || [];
+
+        // Build Cartesian product of pronunciation variants for the window (typically 1-2 combinations)
+        let pronCombos = [{ phonemes: [], splitIndices: [] }];
+        for (let wIdx = 0; wIdx < wordTokens.length; wIdx++) {
+          const variants = wordTokens[wIdx].pronunciations;
+          const nextCombos = [];
+          for (const combo of pronCombos) {
+            for (const variant of variants) {
+              const combined = [...combo.phonemes, ...variant];
+              const splits = wIdx < wordTokens.length - 1
+                ? [...combo.splitIndices, combined.length]
+                : combo.splitIndices;
+              nextCombos.push({ phonemes: combined, splitIndices: splits });
+            }
+          }
+          pronCombos = nextCombos;
+        }
+
+        const mergedScores = new Map();
+
+        for (const alt of overrideAlts) {
+          mergedScores.set(alt, 99.0);
+        }
+
+        for (const combo of pronCombos) {
+          const ranked = findClosestMondegreens(
+            combo.phonemes,
+            originalWords,
+            combo.splitIndices,
+            prevWord,
+            nextWord,
+            true // return { phrase, totalScore } objects
+          );
+          for (const item of ranked) {
+            const prevScore = mergedScores.get(item.phrase);
+            if (prevScore === undefined || item.totalScore > prevScore) {
+              mergedScores.set(item.phrase, item.totalScore);
+            }
+          }
+        }
+
+        return Array.from(mergedScores.entries())
+          .map(([phrase, totalScore]) => ({ phrase, totalScore }))
+          .sort((a, b) => b.totalScore - a.totalScore)
+          .slice(0, 8);
+      }
+
+      /**
+       * Tokenizes input text, compares 2-word oronym merges against 1-word matches,
        * and updates the rendered output segments.
        */
       function transformInput() {
@@ -335,7 +396,7 @@
           return {
             raw: tok,
             isWord,
-            phonemes: isWord ? getWordPhonemes(tok) : []
+            pronunciations: isWord ? getWordPronunciations(tok) : []
           };
         });
 
@@ -355,33 +416,43 @@
           const nextWordAfterOne = i + 1 < tokens.length && tokens[i + 1].isWord ? tokens[i + 1].raw : null;
           const nextWordAfterTwo = i + 2 < tokens.length && tokens[i + 2].isWord ? tokens[i + 2].raw : null;
 
-          // Try 2-word phonetic window first (catches merges like "ice cream" -> "I scream")
+          const singleScored = matchWordWindow([curr], prevWord, nextWordAfterOne);
+
+          // Evaluate 2-word phonetic window (catches both merges like "ice cream" -> "I scream"
+          // and expansions like "recognize speech" -> "wreck a nice beach")
           let usedTwoWords = false;
           if (nextWordAfterOne) {
             const w1 = curr.raw;
             const w2 = tokens[i + 1].raw;
-            const combinedPhonemes = [...curr.phonemes, ...tokens[i + 1].phonemes];
-            const multiAlts = findClosestMondegreens(combinedPhonemes, [w1, w2], prevWord, nextWordAfterTwo);
+            const multiScored = matchWordWindow([curr, tokens[i + 1]], prevWord, nextWordAfterTwo);
 
-            if (multiAlts.length > 0 && multiAlts[0].split(" ").length !== 2) {
-              result.push({
-                type: "word",
-                original: `${w1} ${w2}`,
-                options: multiAlts,
-                selected: multiAlts[0]
-              });
-              i += 2;
-              usedTwoWords = true;
+            if (multiScored.length > 0) {
+              const bestMulti = multiScored[0];
+              const bestSingleScore = singleScored.length > 0 ? singleScored[0].totalScore : -Infinity;
+              const isDifferentPhrase = bestMulti.phrase.toLowerCase() !== `${w1} ${w2}`.toLowerCase();
+
+              // Prefer 2-word window when it produces a valid distinct phrase that outscores or matches single-word swap
+              if (isDifferentPhrase && bestMulti.totalScore >= bestSingleScore - 0.25) {
+                const options = multiScored.map(m => m.phrase);
+                result.push({
+                  type: "word",
+                  original: `${w1} ${w2}`,
+                  options,
+                  selected: options[0]
+                });
+                i += 2;
+                usedTwoWords = true;
+              }
             }
           }
 
           if (!usedTwoWords) {
-            const singleAlts = findClosestMondegreens(curr.phonemes, [curr.raw], prevWord, nextWordAfterOne);
+            const options = singleScored.map(s => s.phrase);
             result.push({
               type: "word",
               original: curr.raw,
-              options: singleAlts,
-              selected: singleAlts.length > 0 ? singleAlts[0] : curr.raw
+              options,
+              selected: options.length > 0 ? options[0] : curr.raw
             });
             i++;
           }
@@ -475,17 +546,22 @@
         }, 1800);
       }
 
-      function copyOutputToClipboard() {
+      async function copyOutputToClipboard() {
         const text = elements.output.innerText.replace(/\s+([.,!?;:])/g, "$1");
         if (!text) return;
 
-        const temp = document.createElement("textarea");
-        temp.value = text;
-        document.body.appendChild(temp);
-        temp.select();
-        document.execCommand("copy");
-        document.body.removeChild(temp);
-        showToast("Copied!");
+        try {
+          await navigator.clipboard.writeText(text);
+          showToast("Copied!");
+        } catch {
+          const temp = document.createElement("textarea");
+          temp.value = text;
+          document.body.appendChild(temp);
+          temp.select();
+          document.execCommand("copy");
+          document.body.removeChild(temp);
+          showToast("Copied!");
+        }
       }
 
       // Event Listeners

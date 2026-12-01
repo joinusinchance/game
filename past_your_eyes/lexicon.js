@@ -5,7 +5,8 @@
 
   /**
    * ARPAbet Phonetic Lexicon (without lexical stress digits).
-   * Maps lowercase English words to arrays of phoneme symbols.
+   * Values may be a single phoneme array ["AY", "S"] or an array of
+   * pronunciation variants [["R", "EH", "K", "AH", "G", "N", "AY", "Z"], ["R", "EH", "K", "AH", "N", "AY", "Z"]].
    */
   const LEXICON = {
     "pasteurize": ["P", "AE", "S", "CH", "ER", "AY", "Z"],
@@ -15,8 +16,12 @@
     "you're": ["Y", "ER"],
     "eyes": ["AY", "Z"],
     "ice": ["AY", "S"],
-    "recognize": ["R", "EH", "K", "AH", "G", "N", "AY", "Z"],
+    "recognize": [
+      ["R", "EH", "K", "AH", "G", "N", "AY", "Z"],
+      ["R", "EH", "K", "AH", "N", "AY", "Z"]
+    ],
     "wreck": ["R", "EH", "K"],
+    "wreak": ["R", "IY", "K"],
     "a": ["AH"],
     "nice": ["N", "AY", "S"],
     "speech": ["S", "P", "IY", "CH"],
