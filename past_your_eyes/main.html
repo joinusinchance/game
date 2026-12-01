@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mondegreen &amp; Oronym Generator</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-hover: #334155;
+      --border: #334155;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #38bdf8;
+      --primary-glow: rgba(56, 189, 248, 0.2);
+      --accent: #f472b6;
+      --accent-bg: rgba(244, 114, 182, 0.14);
+      --success: #34d399;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 720px;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    /* 1. Suggestions Ribbon */
+    .ribbon-wrapper {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      overflow-x: auto;
+      padding-bottom: 0.35rem;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+    }
+
+    .ribbon-wrapper::-webkit-scrollbar {
+      height: 5px;
+    }
+
+    .ribbon-wrapper::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 999px;
+    }
+
+    .preset-chip {
+      flex: 0 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 0.45rem 0.9rem;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      white-space: nowrap;
+    }
+
+    .preset-chip:hover,
+    .preset-chip.active {
+      color: var(--text);
+      border-color: var(--primary);
+      background: rgba(56, 189, 248, 0.12);
+    }
+
+    /* 2. Cards & Input Area */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 1.25rem;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.25);
+    }
+
+    .input-label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      margin-bottom: 0.55rem;
+    }
+
+    .output-header .input-label {
+      margin-bottom: 0;
+    }
+
+    textarea {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.95rem 1.05rem;
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 1.1rem;
+      resize: vertical;
+      min-height: 82px;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--primary-glow);
+    }
+
+    /* 3. Mondegreen Output */
+    .output-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.65rem;
+    }
+
+    .copy-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 0.3rem 0.7rem;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .copy-btn:hover {
+      color: var(--text);
+      border-color: var(--primary);
+      background: rgba(56, 189, 248, 0.1);
+    }
+
+    .output-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem 1.15rem;
+      min-height: 92px;
+      font-size: 1.35rem;
+      line-height: 1.85;
+      color: var(--text);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0.35rem 0.45rem;
+    }
+
+    .token {
+      display: inline-block;
+      padding: 0.05rem 0.3rem;
+      border-radius: 6px;
+      transition: background 0.15s ease;
+    }
+
+    .token.punct {
+      margin-left: -0.25rem;
+      padding: 0;
+    }
+
+    .token.swapped {
+      background: var(--accent-bg);
+      color: #fbcfe8;
+      border-bottom: 2px dashed var(--accent);
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    .token.swapped:hover {
+      background: rgba(244, 114, 182, 0.28);
+    }
+
+    .alt-bar {
+      margin-top: 0.75rem;
+      display: none;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+      padding-top: 0.75rem;
+      border-top: 1px solid var(--border);
+    }
+
+    .alt-bar.open {
+      display: flex;
+    }
+
+    .alt-label {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-right: 0.25rem;
+    }
+
+    .alt-pill {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.3rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .alt-pill:hover {
+      border-color: var(--accent);
+    }
+
+    .alt-pill.selected {
+      background: var(--accent);
+      color: var(--bg);
+      font-weight: 700;
+      border-color: var(--accent);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 1.25rem;
+      right: 1.25rem;
+      background: var(--success);
+      color: #064e3b;
+      font-weight: 700;
+      padding: 0.55rem 1rem;
+      border-radius: 10px;
+      box-shadow: 0 10px 20px rgba(0, 0, 0, 0.3);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      font-size: 0.88rem;
+    }
+
+    .toast.show {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <!-- 1. Suggestions Ribbon -->
+    <nav class="ribbon-wrapper" id="suggestionsRibbon" aria-label="Example phrases">
+      <button type="button" class="preset-chip active" data-text="Did you pasteurize the milk?">Did you pasteurize the milk?</button>
+      <button type="button" class="preset-chip" data-text="Hard to recognize speech">Hard to recognize speech</button>
+      <button type="button" class="preset-chip" data-text="I scream for ice cream">I scream for ice cream</button>
+      <button type="button" class="preset-chip" data-text="Four candles on the fork handles">Four candles</button>
+      <button type="button" class="preset-chip" data-text="The euthanasia clinic is a lighthouse">Euthanasia &amp; lighthouse</button>
+      <button type="button" class="preset-chip" data-text="Dependence on independent lettuce">Independent lettuce</button>
+      <button type="button" class="preset-chip" data-text="Please donate a candidate">Donate a candidate</button>
+      <button type="button" class="preset-chip" data-text="Welcome to the syntax catalog">Syntax catalog</button>
+    </nav>
+
+    <!-- 2. Input Free Text Box -->
+    <section class="card">
+      <label class="input-label" for="inputText">Original Text</label>
+      <textarea id="inputText" placeholder="Type any sentence to convert into sound-alike words...">Did you pasteurize the milk?</textarea>
+    </section>
+
+    <!-- 3. Output Box -->
+    <section class="card">
+      <div class="output-header">
+        <span class="input-label">Mondegreen Output</span>
+        <button type="button" class="copy-btn" id="copyBtn">Copy</button>
+      </div>
+      <div class="output-box" id="outputArea" aria-live="polite"></div>
+      <div class="alt-bar" id="altBar"></div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite">Copied!</div>
+
+  <!-- Modular Phonetic & Language Modules (shared directory) -->
+  <script src="lexicon.js"></script>
+  <script src="languageModel.js"></script>
+  <script src="g2p.js"></script>
+  <script src="phoneticMatcher.js"></script>
+
+  <!-- UI Controller & Segmentation Logic -->
+  <script>
+    (() => {
+      "use strict";
+
+      const { getWordPhonemes, findClosestMondegreens } = window.Mondegreen;
+
+      const elements = {
+        input: document.getElementById("inputText"),
+        output: document.getElementById("outputArea"),
+        altBar: document.getElementById("altBar"),
+        copyBtn: document.getElementById("copyBtn"),
+        toast: document.getElementById("toast"),
+        chips: document.querySelectorAll(".preset-chip")
+      };
+
+      let segments = [];
+      let activeSegIndex = null;
+      let toastTimer = null;
+
+      /**
+       * Tokenizes input text, evaluates 2-word and 1-word phonetic windows,
+       * and updates the rendered output segments.
+       */
+      function transformInput() {
+        const rawText = elements.input.value.trim();
+        closeAltBar();
+
+        if (!rawText) {
+          segments = [];
+          elements.output.innerHTML = "";
+          return;
+        }
+
+        const rawTokens = rawText.match(/[A-Za-z']+|[0-9]+|[^\sA-Za-z0-9]+/g) || [];
+        const tokens = rawTokens.map(tok => {
+          const isWord = /^[A-Za-z']+$/.test(tok);
+          return {
+            raw: tok,
+            isWord,
+            phonemes: isWord ? getWordPhonemes(tok) : []
+          };
+        });
+
+        const result = [];
+        let i = 0;
+
+        while (i < tokens.length) {
+          const curr = tokens[i];
+
+          if (!curr.isWord) {
+            result.push({ type: "punct", text: curr.raw });
+            i++;
+            continue;
+          }
+
+          const prevWord = i > 0 && tokens[i - 1].isWord ? tokens[i - 1].raw : null;
+          const nextWordAfterOne = i + 1 < tokens.length && tokens[i + 1].isWord ? tokens[i + 1].raw : null;
+          const nextWordAfterTwo = i + 2 < tokens.length && tokens[i + 2].isWord ? tokens[i + 2].raw : null;
+
+          // Try 2-word phonetic window first (catches merges like "ice cream" -> "I scream")
+          let usedTwoWords = false;
+          if (nextWordAfterOne) {
+            const w1 = curr.raw;
+            const w2 = tokens[i + 1].raw;
+            const combinedPhonemes = [...curr.phonemes, ...tokens[i + 1].phonemes];
+            const multiAlts = findClosestMondegreens(combinedPhonemes, [w1, w2], prevWord, nextWordAfterTwo);
+
+            if (multiAlts.length > 0 && multiAlts[0].split(" ").length !== 2) {
+              result.push({
+                type: "word",
+                original: `${w1} ${w2}`,
+                options: multiAlts,
+                selected: multiAlts[0]
+              });
+              i += 2;
+              usedTwoWords = true;
+            }
+          }
+
+          if (!usedTwoWords) {
+            const singleAlts = findClosestMondegreens(curr.phonemes, [curr.raw], prevWord, nextWordAfterOne);
+            result.push({
+              type: "word",
+              original: curr.raw,
+              options: singleAlts,
+              selected: singleAlts.length > 0 ? singleAlts[0] : curr.raw
+            });
+            i++;
+          }
+        }
+
+        segments = result;
+        renderOutput();
+      }
+
+      /**
+       * Renders interactive word tokens and punctuation into the output container.
+       */
+      function renderOutput() {
+        elements.output.innerHTML = "";
+
+        segments.forEach((seg, idx) => {
+          if (seg.type === "punct") {
+            const span = document.createElement("span");
+            span.className = "token punct";
+            span.textContent = seg.text;
+            elements.output.appendChild(span);
+            return;
+          }
+
+          const span = document.createElement("span");
+          const isSwappable = seg.options && seg.options.length > 0;
+          span.className = isSwappable ? "token swapped" : "token";
+
+          let display = seg.selected;
+          if (/^[A-Z]/.test(seg.original) && display.length > 0) {
+            display = display[0].toUpperCase() + display.slice(1);
+          }
+
+          span.textContent = display;
+
+          if (isSwappable) {
+            span.title = `Original: "${seg.original}" (click to switch)`;
+            span.addEventListener("click", () => toggleAltBar(idx));
+          }
+
+          elements.output.appendChild(span);
+        });
+      }
+
+      /**
+       * Opens or closes the alternative phrase selector bar for a clicked segment.
+       */
+      function toggleAltBar(idx) {
+        if (activeSegIndex === idx && elements.altBar.classList.contains("open")) {
+          closeAltBar();
+          return;
+        }
+
+        activeSegIndex = idx;
+        const seg = segments[idx];
+
+        elements.altBar.innerHTML = "";
+        const label = document.createElement("span");
+        label.className = "alt-label";
+        label.textContent = `"${seg.original}" →`;
+        elements.altBar.appendChild(label);
+
+        const allOptions = [seg.original, ...seg.options];
+        allOptions.forEach(opt => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "alt-pill" + (opt.toLowerCase() === seg.selected.toLowerCase() ? " selected" : "");
+          btn.textContent = opt;
+          btn.addEventListener("click", () => {
+            seg.selected = opt;
+            renderOutput();
+            toggleAltBar(idx);
+          });
+          elements.altBar.appendChild(btn);
+        });
+
+        elements.altBar.classList.add("open");
+      }
+
+      function closeAltBar() {
+        activeSegIndex = null;
+        elements.altBar.classList.remove("open");
+      }
+
+      function showToast(message) {
+        elements.toast.textContent = message;
+        elements.toast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          elements.toast.classList.remove("show");
+        }, 1800);
+      }
+
+      function copyOutputToClipboard() {
+        const text = elements.output.innerText.replace(/\s+([.,!?;:])/g, "$1");
+        if (!text) return;
+
+        const temp = document.createElement("textarea");
+        temp.value = text;
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand("copy");
+        document.body.removeChild(temp);
+        showToast("Copied!");
+      }
+
+      // Event Listeners
+      elements.input.addEventListener("input", () => {
+        elements.chips.forEach(c => c.classList.remove("active"));
+        transformInput();
+      });
+
+      elements.chips.forEach(chip => {
+        chip.addEventListener("click", () => {
+          elements.chips.forEach(c => c.classList.remove("active"));
+          chip.classList.add("active");
+          elements.input.value = chip.dataset.text;
+          transformInput();
+        });
+      });
+
+      elements.copyBtn.addEventListener("click", copyOutputToClipboard);
+
+      // Initial transformation
+      transformInput();
+    })();
+  </script>
+</body>
+</html>
