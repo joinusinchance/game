@@ -17,6 +17,8 @@
       --accent: #f472b6;
       --accent-bg: rgba(244, 114, 182, 0.14);
       --success: #34d399;
+      --warning: #fbbf24;
+      --danger: #f87171;
       --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     }
 
@@ -40,7 +42,7 @@
 
     .container {
       width: 100%;
-      max-width: 720px;
+      max-width: 780px;
       display: flex;
       flex-direction: column;
       gap: 1.25rem;
@@ -134,7 +136,14 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 0.5rem;
       margin-bottom: 0.65rem;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
     }
 
     .copy-btn {
@@ -235,6 +244,73 @@
       border-color: var(--accent);
     }
 
+    /* 4. Oronym Test Suite Panel */
+    .test-panel {
+      display: none;
+      margin-top: 0.85rem;
+      padding-top: 0.85rem;
+      border-top: 1px solid var(--border);
+    }
+
+    .test-panel.open {
+      display: block;
+    }
+
+    .test-summary {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin-bottom: 0.65rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .test-list {
+      max-height: 340px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      padding-right: 0.25rem;
+    }
+
+    .test-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto auto;
+      gap: 0.5rem;
+      align-items: center;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.45rem 0.65rem;
+      font-size: 0.82rem;
+    }
+
+    .test-badge {
+      padding: 0.12rem 0.45rem;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .test-badge.pass {
+      background: rgba(52, 211, 153, 0.18);
+      color: var(--success);
+    }
+
+    .test-badge.alt {
+      background: rgba(251, 191, 36, 0.18);
+      color: var(--warning);
+    }
+
+    .test-badge.miss {
+      background: rgba(248, 113, 113, 0.18);
+      color: var(--danger);
+    }
+
     .toast {
       position: fixed;
       bottom: 1.25rem;
@@ -265,9 +341,9 @@
       <button type="button" class="preset-chip" data-text="I scream for ice cream">I scream for ice cream</button>
       <button type="button" class="preset-chip" data-text="Four candles on the fork handles">Four candles</button>
       <button type="button" class="preset-chip" data-text="The euthanasia clinic is a lighthouse">Euthanasia &amp; lighthouse</button>
-      <button type="button" class="preset-chip" data-text="Dependence on independent lettuce">Independent lettuce</button>
-      <button type="button" class="preset-chip" data-text="Please donate a candidate">Donate a candidate</button>
-      <button type="button" class="preset-chip" data-text="Welcome to the syntax catalog">Syntax catalog</button>
+      <button type="button" class="preset-chip" data-text="The stuffy nose knows">The stuffy nose</button>
+      <button type="button" class="preset-chip" data-text="Real eyes realize real lies">Real eyes realize</button>
+      <button type="button" class="preset-chip" data-text="Thirty thieves with two lips">Thirty thieves &amp; tulips</button>
     </nav>
 
     <!-- 2. Input Free Text Box -->
@@ -280,10 +356,19 @@
     <section class="card">
       <div class="output-header">
         <span class="input-label">Mondegreen Output</span>
-        <button type="button" class="copy-btn" id="copyBtn">Copy</button>
+        <div class="header-actions">
+          <button type="button" class="copy-btn" id="runTestsBtn">Run Oronym Test Set</button>
+          <button type="button" class="copy-btn" id="copyBtn">Copy</button>
+        </div>
       </div>
       <div class="output-box" id="outputArea" aria-live="polite"></div>
       <div class="alt-bar" id="altBar"></div>
+
+      <!-- 4. Interactive Oronym Test Suite Results -->
+      <div class="test-panel" id="testPanel">
+        <div class="test-summary" id="testSummary"></div>
+        <div class="test-list" id="testList"></div>
+      </div>
     </section>
   </main>
 
@@ -295,7 +380,7 @@
   <script src="g2p.js"></script>
   <script src="phoneticMatcher.js"></script>
 
-  <!-- UI Controller & Segmentation Logic -->
+  <!-- UI Controller, 3-Word Sliding Window & Test Runner -->
   <script>
     (() => {
       "use strict";
@@ -311,26 +396,94 @@
         output: document.getElementById("outputArea"),
         altBar: document.getElementById("altBar"),
         copyBtn: document.getElementById("copyBtn"),
+        runTestsBtn: document.getElementById("runTestsBtn"),
+        testPanel: document.getElementById("testPanel"),
+        testSummary: document.getElementById("testSummary"),
+        testList: document.getElementById("testList"),
         toast: document.getElementById("toast"),
         chips: document.querySelectorAll(".preset-chip")
       };
+
+      const ORONYM_TEST_PAIRS = [
+        ["That's tough", "That stuff"],
+        ["Grade A", "Grey day"],
+        ["Depend", "Deep end"],
+        ["Syntax", "Sin tax"],
+        ["Euthanasia", "Youth in Asia"],
+        ["Nitrate", "Night rate"],
+        ["Some others", "Some mothers"],
+        ["See the meat", "See them eat"],
+        ["A name", "An aim"],
+        ["A nice man", "An iceman"],
+        ["A notion", "An ocean"],
+        ["The sky", "This guy"],
+        ["Seize the day", "Sees the day"],
+        ["The stuffy nose", "The stuff he knows"],
+        ["Recognize speech", "Wreck a nice beach"],
+        ["Staring at my eyes", "Staring at my ice"],
+        ["Real eyes", "Realize"],
+        ["Real lies", "Realize"],
+        ["I'll be there", "I'll beat hair"],
+        ["I'll be back", "I'll beat back"],
+        ["No, it's not", "Know it's snot"],
+        ["It's snot", "It's not"],
+        ["Why choose", "White shoes"],
+        ["Grey tape", "Great ape"],
+        ["Great eyes", "Grey ties"],
+        ["I got two", "I got to"],
+        ["Keep sticking", "Keeps ticking"],
+        ["Plum pie", "Plump eye"],
+        ["Bee sting", "Beast ing"],
+        ["Tops off", "Top soft"],
+        ["Catsup", "Cat's up"],
+        ["Carpet", "Car pet"],
+        ["Catalog", "Cat a log"],
+        ["Manage", "Man age"],
+        ["Season", "Seize on"],
+        ["Notice", "No tis"],
+        ["Escape", "S-cape"],
+        ["Decade", "Deck aid"],
+        ["Innuendo", "In you end, oh"],
+        ["Intense", "In tents"],
+        ["Attack", "A tack"],
+        ["A part", "Apart"],
+        ["A lot", "Allot"],
+        ["A while", "Awhile"],
+        ["Every day", "Everyday"],
+        ["All together", "Altogether"],
+        ["All ready", "Already"],
+        ["Any more", "Anymore"],
+        ["May be", "Maybe"],
+        ["In to", "Into"],
+        ["On to", "Onto"],
+        ["Some time", "Sometime"],
+        ["No body", "Nobody"],
+        ["Some body", "Somebody"],
+        ["Any body", "Anybody"],
+        ["Out burst", "Outburst"],
+        ["Up set", "Upset"],
+        ["I scream for ice cream", "Ice cream for I scream"],
+        ["Thirty thieves", "Dirty knees"],
+        ["Two lips", "Tulips"],
+        ["Four fathers", "Forefathers"],
+        ["Sixty-four", "Sick stiff oar"],
+        ["Tenacious", "Ten Asia's"],
+        ["Four candles", "Fork handles"]
+      ];
 
       let segments = [];
       let activeSegIndex = null;
       let toastTimer = null;
 
       /**
-       * Evaluates all pronunciation combinations for a list of word tokens
-       * and merges ranked candidates across variants.
+       * Evaluates all pronunciation combinations for a window of word tokens.
        */
       function matchWordWindow(wordTokens, prevWord, nextWord) {
         const originalWords = wordTokens.map(t => t.raw);
         const origPhrase = originalWords.join(" ").toLowerCase();
 
-        // Check multi-word override fast-path first (e.g., 4+ word lyric mondegreens)
         const overrideAlts = PHRASE_OVERRIDES?.[origPhrase] || [];
 
-        // Build Cartesian product of pronunciation variants for the window (typically 1-2 combinations)
         let pronCombos = [{ phonemes: [], splitIndices: [] }];
         for (let wIdx = 0; wIdx < wordTokens.length; wIdx++) {
           const variants = wordTokens[wIdx].pronunciations;
@@ -360,7 +513,7 @@
             combo.splitIndices,
             prevWord,
             nextWord,
-            true // return { phrase, totalScore } objects
+            true
           );
           for (const item of ranked) {
             const prevScore = mergedScores.get(item.phrase);
@@ -377,19 +530,9 @@
       }
 
       /**
-       * Tokenizes input text, compares 2-word oronym merges against 1-word matches,
-       * and updates the rendered output segments.
+       * Segments arbitrary text using a 3-word / 2-word / 1-word phonetic sliding window.
        */
-      function transformInput() {
-        const rawText = elements.input.value.trim();
-        closeAltBar();
-
-        if (!rawText) {
-          segments = [];
-          elements.output.innerHTML = "";
-          return;
-        }
-
+      function segmentText(rawText) {
         const rawTokens = rawText.match(/[A-Za-z']+|[0-9]+|[^\sA-Za-z0-9]+/g) || [];
         const tokens = rawTokens.map(tok => {
           const isWord = /^[A-Za-z']+$/.test(tok);
@@ -413,27 +556,53 @@
           }
 
           const prevWord = i > 0 && tokens[i - 1].isWord ? tokens[i - 1].raw : null;
-          const nextWordAfterOne = i + 1 < tokens.length && tokens[i + 1].isWord ? tokens[i + 1].raw : null;
-          const nextWordAfterTwo = i + 2 < tokens.length && tokens[i + 2].isWord ? tokens[i + 2].raw : null;
+          const hasWord2 = i + 1 < tokens.length && tokens[i + 1].isWord;
+          const hasWord3 = hasWord2 && i + 2 < tokens.length && tokens[i + 2].isWord;
 
-          const singleScored = matchWordWindow([curr], prevWord, nextWordAfterOne);
+          const nextAfter1 = hasWord2 ? tokens[i + 1].raw : null;
+          const nextAfter2 = hasWord3 ? tokens[i + 2].raw : null;
+          const nextAfter3 = hasWord3 && i + 3 < tokens.length && tokens[i + 3].isWord
+            ? tokens[i + 3].raw
+            : null;
 
-          // Evaluate 2-word phonetic window (catches both merges like "ice cream" -> "I scream"
-          // and expansions like "recognize speech" -> "wreck a nice beach")
-          let usedTwoWords = false;
-          if (nextWordAfterOne) {
+          const singleScored = matchWordWindow([curr], prevWord, nextAfter1);
+          const bestSingleScore = singleScored.length > 0 ? singleScored[0].totalScore : -Infinity;
+
+          // 1. Evaluate 3-word window (e.g., "see the meat" -> "see them eat", "a nice man" -> "an iceman")
+          if (hasWord3) {
             const w1 = curr.raw;
             const w2 = tokens[i + 1].raw;
-            const multiScored = matchWordWindow([curr, tokens[i + 1]], prevWord, nextWordAfterTwo);
+            const w3 = tokens[i + 2].raw;
+            const triScored = matchWordWindow([curr, tokens[i + 1], tokens[i + 2]], prevWord, nextAfter3);
 
-            if (multiScored.length > 0) {
-              const bestMulti = multiScored[0];
-              const bestSingleScore = singleScored.length > 0 ? singleScored[0].totalScore : -Infinity;
-              const isDifferentPhrase = bestMulti.phrase.toLowerCase() !== `${w1} ${w2}`.toLowerCase();
+            if (triScored.length > 0) {
+              const bestTri = triScored[0];
+              const isDistinct = bestTri.phrase.toLowerCase() !== `${w1} ${w2} ${w3}`.toLowerCase();
+              if (isDistinct && bestTri.totalScore >= bestSingleScore + 0.15) {
+                const options = triScored.map(m => m.phrase);
+                result.push({
+                  type: "word",
+                  original: `${w1} ${w2} ${w3}`,
+                  options,
+                  selected: options[0]
+                });
+                i += 3;
+                continue;
+              }
+            }
+          }
 
-              // Prefer 2-word window when it produces a valid distinct phrase that outscores or matches single-word swap
-              if (isDifferentPhrase && bestMulti.totalScore >= bestSingleScore - 0.25) {
-                const options = multiScored.map(m => m.phrase);
+          // 2. Evaluate 2-word window (e.g., "ice cream" -> "I scream", "recognize speech" -> "wreck a nice beach")
+          if (hasWord2) {
+            const w1 = curr.raw;
+            const w2 = tokens[i + 1].raw;
+            const biScored = matchWordWindow([curr, tokens[i + 1]], prevWord, nextAfter2);
+
+            if (biScored.length > 0) {
+              const bestBi = biScored[0];
+              const isDistinct = bestBi.phrase.toLowerCase() !== `${w1} ${w2}`.toLowerCase();
+              if (isDistinct && bestBi.totalScore >= bestSingleScore - 0.1) {
+                const options = biScored.map(m => m.phrase);
                 result.push({
                   type: "word",
                   original: `${w1} ${w2}`,
@@ -441,30 +610,39 @@
                   selected: options[0]
                 });
                 i += 2;
-                usedTwoWords = true;
+                continue;
               }
             }
           }
 
-          if (!usedTwoWords) {
-            const options = singleScored.map(s => s.phrase);
-            result.push({
-              type: "word",
-              original: curr.raw,
-              options,
-              selected: options.length > 0 ? options[0] : curr.raw
-            });
-            i++;
-          }
+          // 3. Fallback to 1-word window (e.g., "euthanasia" -> "youth in asia")
+          const options = singleScored.map(s => s.phrase);
+          result.push({
+            type: "word",
+            original: curr.raw,
+            options,
+            selected: options.length > 0 ? options[0] : curr.raw
+          });
+          i++;
         }
 
-        segments = result;
+        return result;
+      }
+
+      function transformInput() {
+        const rawText = elements.input.value.trim();
+        closeAltBar();
+
+        if (!rawText) {
+          segments = [];
+          elements.output.innerHTML = "";
+          return;
+        }
+
+        segments = segmentText(rawText);
         renderOutput();
       }
 
-      /**
-       * Renders interactive word tokens and punctuation into the output container.
-       */
       function renderOutput() {
         elements.output.innerHTML = "";
 
@@ -497,9 +675,6 @@
         });
       }
 
-      /**
-       * Opens or closes the alternative phrase selector bar for a clicked segment.
-       */
       function toggleAltBar(idx) {
         if (activeSegIndex === idx && elements.altBar.classList.contains("open")) {
           closeAltBar();
@@ -537,6 +712,77 @@
         elements.altBar.classList.remove("open");
       }
 
+      function normalizeComparable(str) {
+        return str.toLowerCase().replace(/[^a-z0-9']+/g, " ").trim();
+      }
+
+      function runTestSuite() {
+        elements.testPanel.classList.add("open");
+        elements.testList.innerHTML = "";
+
+        let top1Count = 0;
+        let inAltsCount = 0;
+
+        ORONYM_TEST_PAIRS.forEach(([source, expected]) => {
+          const segs = segmentText(source);
+          const rendered = segs
+            .map(s => (s.type === "punct" ? s.text : s.selected))
+            .join(" ")
+            .replace(/\s+([.,!?;:])/g, "$1");
+
+          const normGot = normalizeComparable(rendered);
+          const normExp = normalizeComparable(expected);
+
+          const allAltPhrases = segs
+            .filter(s => s.type === "word")
+            .flatMap(s => s.options || [])
+            .map(normalizeComparable);
+
+          let status = "miss";
+          let badgeText = "Diff";
+          if (normGot === normExp) {
+            status = "pass";
+            badgeText = "Top 1";
+            top1Count++;
+            inAltsCount++;
+          } else if (allAltPhrases.includes(normExp)) {
+            status = "alt";
+            badgeText = "In Alts";
+            inAltsCount++;
+          }
+
+          const row = document.createElement("div");
+          row.className = "test-row";
+
+          const srcEl = document.createElement("span");
+          srcEl.textContent = `${source} → ${expected}`;
+
+          const gotEl = document.createElement("span");
+          gotEl.style.color = "var(--text-muted)";
+          gotEl.textContent = `Got: "${rendered}"`;
+
+          const badge = document.createElement("span");
+          badge.className = `test-badge ${status}`;
+          badge.textContent = badgeText;
+
+          const loadBtn = document.createElement("button");
+          loadBtn.type = "button";
+          loadBtn.className = "copy-btn";
+          loadBtn.textContent = "Load";
+          loadBtn.addEventListener("click", () => {
+            elements.chips.forEach(c => c.classList.remove("active"));
+            elements.input.value = source;
+            transformInput();
+          });
+
+          row.append(srcEl, gotEl, badge, loadBtn);
+          elements.testList.appendChild(row);
+        });
+
+        elements.testSummary.textContent =
+          `Test Set Results (${ORONYM_TEST_PAIRS.length} pairs): ${top1Count} Top-1 exact matches, ${inAltsCount} found in top alternatives.`;
+      }
+
       function showToast(message) {
         elements.toast.textContent = message;
         elements.toast.classList.add("show");
@@ -564,7 +810,6 @@
         }
       }
 
-      // Event Listeners
       elements.input.addEventListener("input", () => {
         elements.chips.forEach(c => c.classList.remove("active"));
         transformInput();
@@ -580,8 +825,9 @@
       });
 
       elements.copyBtn.addEventListener("click", copyOutputToClipboard);
+      elements.runTestsBtn.addEventListener("click", runTestSuite);
 
-      // Initial transformation
+      // Initial run
       transformInput();
     })();
   </script>

@@ -68,7 +68,6 @@
     const entry = LEXICON[clean];
     if (!entry) return [fallbackG2P(clean)];
 
-    // Support both single pronunciation ["AY", "S"] and multiple variants [["..."], ["..."]]
     return Array.isArray(entry[0]) ? entry : [entry];
   }
 
