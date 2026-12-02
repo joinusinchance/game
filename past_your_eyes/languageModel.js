@@ -39,7 +39,7 @@
     "wreck a": 3.0, "wreak a": 2.7, "a nice": 3.1, "nice beach": 3.2, "nice peach": 2.5,
     "i scream": 3.5, "ice cream": 3.6,
     "youth in": 2.7, "in asia": 2.9, "light house": 2.6,
-    "fork handles": 3.2, "four candles": 3.1,
+    "fork handles": 3.4, "four candles": 3.4,
     "let us": 3.0, "deep end": 2.9, "in dent": 2.1, "in sects": 2.2,
     "cat a": 1.9, "a log": 2.5, "dog ma": 2.1, "car pet": 2.3,
     "see sun": 2.1, "ten ace": 1.9, "to get": 2.8, "get her": 2.8,
@@ -55,7 +55,9 @@
     "recognize speech": ["wreck a nice beach", "wreak a nice beach"],
     "wreck a nice beach": ["recognize speech"],
     "ice cream": ["i scream"],
-    "i scream": ["ice cream"]
+    "i scream": ["ice cream"],
+    "four candles": ["fork handles"],
+    "fork handles": ["four candles"]
   };
 
   /**
