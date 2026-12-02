@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>eSpeak NG Browser IPA Extractor</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; }
+    textarea, select, button { font-size: 1rem; padding: 0.5rem; margin-top: 0.5rem; }
+    textarea { width: 100%; height: 80px; box-sizing: border-box; }
+    pre { background: #f4f4f5; padding: 1rem; border-radius: 6px; font-size: 1.2rem; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h2>Phrase → Multi-Dialect IPA</h2>
+
+  <label for="voice">Accent:</label>
+  <select id="voice">
+    <option value="en-us">US English (en-us)</option>
+    <option value="en-gb">UK English (en-gb)</option>
+    <option value="en-au">Australian English (en-au)</option>
+    <option value="en-ca">Canadian English (en-ca)</option>
+    <option value="en-nz">New Zealand English (en-nz)</option>
+  </select>
+
+  <textarea id="input">Recognize speech, wreck a nice beach</textarea>
+  <button id="convertBtn">Extract IPA</button>
+
+  <h3>Raw IPA Output:</h3>
+  <pre id="rawOutput">Loading...</pre>
+
+  <h3>Normalized for Oronym Matching (stress-stripped):</h3>
+  <pre id="cleanOutput">...</pre>
+
+  <script type="module">
+    import { phonemize } from "https://jsdelivr.net";
+
+    const inputEl = document.getElementById("input");
+    const voiceEl = document.getElementById("voice");
+    const rawEl = document.getElementById("rawOutput");
+    const cleanEl = document.getElementById("cleanOutput");
+    const btn = document.getElementById("convertBtn");
+
+    // Helper: strip stress marks, punctuation, and spaces for continuous phoneme stream matching
+    function normalizeForOronyms(ipaArray) {
+      return ipaArray
+        .join(" ")
+        .replace(/[ˈˌ.,!?;:'"()-]/g, "") // remove primary/secondary stress & punctuation
+        .replace(/\s+/g, " ")             // collapse whitespace
+        .trim();
+    }
+
+    async function run() {
+      btn.disabled = true;
+      rawEl.textContent = "Phonemizing...";
+
+      try {
+        const text = inputEl.value.trim();
+        const voice = voiceEl.value;
+
+        // Returns an array of IPA strings split by sentence/clause
+        const ipaSentences = await phonemize(text, voice);
+
+        rawEl.textContent = ipaSentences.join("\n");
+        cleanEl.textContent = normalizeForOronyms(ipaSentences);
+      } catch (err) {
+        rawEl.textContent = "Error: " + err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    btn.addEventListener("click", run);
+    voiceEl.addEventListener("change", run);
+
+    // Run once on page load
+    run();
+  </script>
+</body>
+</html>
