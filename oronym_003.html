@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IPA Oronym Generator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+    <main class="flex-1 w-full max-w-4xl mx-auto p-4 sm:p-6 md:p-8 space-y-6">
+        <!-- Header -->
+        <header class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-sm">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div>
+                    <h1 class="text-2xl font-bold text-slate-900 tracking-tight">IPA Oronym Generator</h1>
+                    <p class="text-sm text-slate-500 mt-1">Discover sound-alike phrases ranked by fewest words first.</p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <label for="accentSelect" class="text-xs font-semibold text-slate-500">Accent:</label>
+                    <select id="accentSelect" class="text-xs font-medium bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none cursor-pointer">
+                        <option value="uk" selected>British (en-GB)</option>
+                        <option value="us">American (en-US)</option>
+                        <option value="au">Australian (en-AU)</option>
+                        <option value="nz">New Zealand (en-NZ)</option>
+                    </select>
+                    <button id="toggleGuideBtn" type="button" class="text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 px-3 py-1.5 rounded-lg transition-colors cursor-pointer">
+                        Guide
+                    </button>
+                </div>
+            </div>
+
+            <!-- Collapsible Guide Panel -->
+            <div id="guidePanel" class="hidden w-full mt-4 p-4 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-600 space-y-2">
+                <div class="font-semibold text-slate-800 text-sm">How to use the IPA Oronym Generator</div>
+                <ul class="list-disc pl-4 space-y-1">
+                    <li><strong>Enter a phrase</strong> (e.g., <em>four candles</em>, <em>recognize speech</em>, <em>pasteurize</em>) or direct IPA in <code class="bg-slate-200 px-1 rounded">/slashes/</code>.</li>
+                    <li><strong>Accent</strong> shifts vowels for British (en-GB), American (en-US), Australian (en-AU), or New Zealand (en-NZ) English.</li>
+                    <li><strong>Tolerance</strong>: <em>Strict</em> matches exact IPA; <em>Medium</em> relaxes unstressed vowels; <em>Broad</em> drops weak <code>h</code>, merges voicing pairs, and ignores vowel length for casual speech.</li>
+                    <li><strong>Load Full CDN Dict</strong> fetches tens of thousands of real IPA entries from <code>open-dict-data/ipa-dict</code> via jsDelivr.</li>
+                    <li><strong>Ranking</strong>: Results are sorted by <strong>fewest words first</strong>, ignoring spaces and hiding your original phrase.</li>
+                </ul>
+            </div>
+        </header>
+
+        <!-- Controls & Input -->
+        <section class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
+            <div class="flex flex-col sm:flex-row gap-3">
+                <input
+                    id="phraseInput"
+                    type="text"
+                    placeholder="Enter a phrase (e.g. four candles, recognize speech, pasteurize)..."
+                    value="four candles"
+                    class="flex-1 w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition"
+                />
+                <div class="flex gap-2">
+                    <button id="generateBtn" type="button" class="flex-1 sm:flex-none bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm px-5 py-2.5 rounded-xl transition cursor-pointer shadow-sm">
+                        Generate
+                    </button>
+                    <button id="clearBtn" type="button" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-sm px-4 py-2.5 rounded-xl transition cursor-pointer">
+                        Clear
+                    </button>
+                </div>
+            </div>
+
+            <!-- Options Row -->
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+                <div class="flex flex-wrap items-center gap-3">
+                    <div class="flex items-center gap-2">
+                        <label for="toleranceSelect" class="text-xs font-semibold text-slate-500">Tolerance:</label>
+                        <select id="toleranceSelect" class="text-xs font-medium bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none cursor-pointer">
+                            <option value="0">Strict (Exact IPA)</option>
+                            <option value="1">Medium (Relaxed Vowels)</option>
+                            <option value="2" selected>Broad (Casual Speech)</option>
+                        </select>
+                    </div>
+                    <button id="loadExternalDictBtn" type="button" class="text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-lg transition cursor-pointer">
+                        Load Full CDN Dict
+                    </button>
+                </div>
+
+                <!-- Quick Examples -->
+                <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span class="text-slate-400 font-medium">Try:</span>
+                    <button type="button" data-example="four candles" class="example-btn bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 px-2.5 py-1 rounded-md transition cursor-pointer">four candles</button>
+                    <button type="button" data-example="recognize speech" class="example-btn bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 px-2.5 py-1 rounded-md transition cursor-pointer">recognize speech</button>
+                    <button type="button" data-example="pasteurize" class="example-btn bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 px-2.5 py-1 rounded-md transition cursor-pointer">pasteurize</button>
+                    <button type="button" data-example="ice cream" class="example-btn bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 px-2.5 py-1 rounded-md transition cursor-pointer">ice cream</button>
+                </div>
+            </div>
+
+            <!-- Status / Message Box -->
+            <div id="statusBox" class="hidden text-xs px-3.5 py-2.5 rounded-lg border"></div>
+        </section>
+
+        <!-- IPA Output -->
+        <section class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Phonetic IPA Stream</span>
+                <span id="wordCountBadge" class="text-xs font-medium text-slate-500">Built-in dictionary</span>
+            </div>
+            <div id="ipaDisplay" class="font-mono text-lg sm:text-xl text-indigo-700 bg-indigo-50/60 border border-indigo-100 rounded-xl px-4 py-3 break-all">
+                /fɔːkændəlz/
+            </div>
+        </section>
+
+        <!-- Ranked Results -->
+        <section class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-sm">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-base font-semibold text-slate-900">Ranked Oronyms</h2>
+                <span id="resultCount" class="text-xs font-medium bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full">0 matches</span>
+            </div>
+            <div id="resultsList" class="space-y-2">
+                <p class="text-sm text-slate-400 text-center py-8">Enter a phrase and click Generate to find oronyms.</p>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        // Built-in UK-leaning IPA Lexicon (contains classic oronyms and common words)
+        const lexicon = {
+            "a": "ə", "an": "æn", "and": "ænd", "are": "ɑː", "as": "æz", "at": "æt",
+            "be": "biː", "beach": "biːtʃ", "bear": "bɛə", "bee": "biː", "but": "bʌt", "by": "baɪ",
+            "can": "kæn", "candles": "kændəlz", "cream": "kɹiːm",
+            "do": "duː", "eye": "aɪ", "eyes": "aɪz",
+            "for": "fɔː", "fork": "fɔːk", "four": "fɔː",
+            "handles": "hændəlz", "he": "hiː", "her": "hɜː", "his": "hɪz",
+            "i": "aɪ", "ice": "aɪs", "in": "ɪn", "is": "ɪz", "it": "ɪt", "its": "ɪts",
+            "know": "nəʊ", "like": "laɪk",
+            "me": "miː", "my": "maɪ", "nice": "naɪs", "no": "nəʊ", "not": "nɒt",
+            "of": "əv", "on": "ɒn", "one": "wʌn", "or": "ɔː", "our": "aʊə",
+            "past": "pɑːst", "pasteurize": "pɑːstʃəɹaɪz", "pasturize": "pɑːstʃəɹaɪz", "peach": "piːtʃ",
+            "recognize": "ɹɛkəɡnaɪz", "recognise": "ɹɛkəɡnaɪz",
+            "scream": "skɹiːm", "see": "siː", "so": "səʊ", "speech": "spiːtʃ",
+            "the": "ðə", "to": "tuː", "two": "tuː",
+            "we": "wiː", "wreak": "ɹiːk", "wreck": "ɹɛk",
+            "you": "juː", "your": "jɔː"
+        };
+
+        // DOM references
+        const phraseInput = document.getElementById('phraseInput');
+        const clearBtn = document.getElementById('clearBtn');
+        const generateBtn = document.getElementById('generateBtn');
+        const accentSelect = document.getElementById('accentSelect');
+        const toleranceSelect = document.getElementById('toleranceSelect');
+        const loadExternalDictBtn = document.getElementById('loadExternalDictBtn');
+        const toggleGuideBtn = document.getElementById('toggleGuideBtn');
+        const guidePanel = document.getElementById('guidePanel');
+        const ipaDisplay = document.getElementById('ipaDisplay');
+        const resultsList = document.getElementById('resultsList');
+        const resultCount = document.getElementById('resultCount');
+        const statusBox = document.getElementById('statusBox');
+        const wordCountBadge = document.getElementById('wordCountBadge');
+
+        let ipaToWords = {};
+
+        function showMessage(msg, type = 'info') {
+            statusBox.textContent = msg;
+            statusBox.classList.remove('hidden', 'bg-blue-50', 'text-blue-700', 'border-blue-200', 'bg-red-50', 'text-red-700', 'border-red-200');
+            if (type === 'error') {
+                statusBox.classList.add('bg-red-50', 'text-red-700', 'border-red-200');
+            } else {
+                statusBox.classList.add('bg-blue-50', 'text-blue-700', 'border-blue-200');
+            }
+        }
+
+        function applyAccentShift(ipa, accent) {
+            let s = ipa;
+            if (accent === 'au') {
+                s = s.replace(/eɪ/g, 'æɪ').replace(/aɪ/g, 'ɒɪ').replace(/iː/g, 'əi');
+            } else if (accent === 'nz') {
+                s = s.replace(/ɪ/g, 'ə').replace(/ɛ/g, 'ɪ').replace(/æ/g, 'ɛ');
+            } else if (accent === 'us') {
+                s = s.replace(/ɑː$/g, 'ɑɹ').replace(/ɔː$/g, 'ɔɹ').replace(/ɜː/g, 'ɜɹ');
+            }
+            return s;
+        }
+
+        function normalizeIPA(raw, toleranceLevel = 0) {
+            let s = raw.replace(/[\/\[\]ˈˌ\s]/g, '');
+            if (toleranceLevel >= 1) {
+                s = s.replace(/ː/g, '').replace(/[ɪi]/g, 'i').replace(/[ʊu]/g, 'u').replace(/[əɜʌ]/g, 'ə');
+            }
+            if (toleranceLevel >= 2) {
+                s = s
+                    .replace(/h/g, '')
+                    .replace(/æ/g, 'a').replace(/ɑ/g, 'a')
+                    .replace(/ɛ/g, 'e').replace(/ɔ/g, 'o').replace(/ɒ/g, 'o')
+                    .replace(/b/g, 'p').replace(/d/g, 't').replace(/ɡ|g/g, 'k')
+                    .replace(/z/g, 's').replace(/v/g, 'f')
+                    .replace(/ɹ/g, 'r');
+            }
+            return s;
+        }
+
+        function fallbackWordToIPA(word) {
+            return word.toLowerCase()
+                .replace(/ph/g, 'f').replace(/sh/g, 'ʃ').replace(/ch/g, 'tʃ')
+                .replace(/th/g, 'θ').replace(/ee/g, 'iː').replace(/oo/g, 'uː');
+        }
+
+        function rebuildReverseIndex(toleranceLevel = 0) {
+            ipaToWords = {};
+            const accent = accentSelect.value;
+            for (const [word, rawIpa] of Object.entries(lexicon)) {
+                const accentedIpa = applyAccentShift(rawIpa, accent);
+                const key = normalizeIPA(accentedIpa, toleranceLevel);
+                if (!key) continue;
+                if (!ipaToWords[key]) ipaToWords[key] = [];
+                if (!ipaToWords[key].includes(word)) ipaToWords[key].push(word);
+            }
+        }
+
+        function segmentIPA(targetKey, maxResults = 60) {
+            const results = [];
+            const memo = new Map();
+
+            function dfs(pos, path) {
+                if (results.length >= maxResults) return;
+                if (pos === targetKey.length) {
+                    results.push([...path]);
+                    return;
+                }
+                const maxLen = Math.min(18, targetKey.length - pos);
+                for (let len = maxLen; len >= 1; len--) {
+                    const chunk = targetKey.slice(pos, pos + len);
+                    const words = ipaToWords[chunk];
+                    if (words) {
+                        for (const w of words) {
+                            path.push(w);
+                            dfs(pos + len, path);
+                            path.pop();
+                            if (results.length >= maxResults) return;
+                        }
+                    }
+                }
+            }
+
+            dfs(0, []);
+            return results;
+        }
+
+        function runGenerator() {
+            const rawInput = phraseInput.value.trim();
+            if (!rawInput) {
+                ipaDisplay.textContent = '/.../';
+                resultsList.innerHTML = '<p class="text-sm text-slate-400 text-center py-8">Enter a phrase to generate oronyms.</p>';
+                resultCount.textContent = '0 matches';
+                return;
+            }
+
+            const toleranceLevel = parseInt(toleranceSelect.value, 10) || 0;
+            const accent = accentSelect.value;
+            rebuildReverseIndex(toleranceLevel);
+
+            let fullIpa = '';
+            if (rawInput.startsWith('/') && rawInput.endsWith('/')) {
+                fullIpa = rawInput.slice(1, -1);
+            } else {
+                const tokens = rawInput.toLowerCase().replace(/[^a-z\s']/g, '').split(/\s+/).filter(Boolean);
+                const parts = tokens.map(t => applyAccentShift(lexicon[t] || fallbackWordToIPA(t), accent));
+                fullIpa = parts.join('');
+            }
+
+            ipaDisplay.textContent = `/${fullIpa}/`;
+            const targetKey = normalizeIPA(fullIpa, toleranceLevel);
+            const strippedOriginal = rawInput.toLowerCase().replace(/[^a-z]/g, '');
+
+            const rawSegments = segmentIPA(targetKey, 120);
+            const uniquePhrases = new Set();
+            const ranked = [];
+
+            for (const seg of rawSegments) {
+                const phrase = seg.join(' ');
+                const stripped = phrase.replace(/[^a-z]/g, '');
+                if (stripped === strippedOriginal || uniquePhrases.has(phrase)) continue;
+                uniquePhrases.add(phrase);
+                ranked.push({ phrase, wordCount: seg.length });
+            }
+
+            // Rank by fewest words first
+            ranked.sort((a, b) => a.wordCount - b.wordCount || a.phrase.localeCompare(b.phrase));
+
+            resultCount.textContent = `${ranked.length} match${ranked.length === 1 ? '' : 'es'}`;
+
+            if (ranked.length === 0) {
+                resultsList.innerHTML = '<p class="text-sm text-slate-400 text-center py-8">No alternative phrases found. Try switching Tolerance to <strong>Broad</strong> or loading the full CDN dictionary.</p>';
+                return;
+            }
+
+            resultsList.innerHTML = ranked.map(item => `
+                <div class="flex items-center justify-between gap-3 px-4 py-3 bg-slate-50 hover:bg-indigo-50/60 border border-slate-200 rounded-xl transition">
+                    <span class="font-medium text-slate-800">${item.phrase}</span>
+                    <span class="text-xs font-semibold text-indigo-700 bg-indigo-100 px-2.5 py-0.5 rounded-full shrink-0">${item.wordCount} word${item.wordCount === 1 ? '' : 's'}</span>
+                </div>
+            `).join('');
+        }
+
+        async function loadExternalDictionary() {
+            const accent = accentSelect.value;
+            const useUs = accent === 'us';
+            const url = useUs
+                ? 'https://cdn.jsdelivr.net/gh/open-dict-data/ipa-dict@master/data/en_US.txt'
+                : 'https://cdn.jsdelivr.net/gh/open-dict-data/ipa-dict@master/data/en_UK.txt';
+
+            loadExternalDictBtn.disabled = true;
+            loadExternalDictBtn.textContent = 'Loading...';
+            showMessage(`Fetching full ${useUs ? 'US' : 'UK'} IPA dictionary from jsDelivr CDN...`, 'info');
+
+            try {
+                const res = await fetch(url);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const text = await res.text();
+                const lines = text.split('\n');
+                let added = 0;
+
+                for (let i = 0; i < lines.length; i++) {
+                    const line = lines[i].trim();
+                    if (!line) continue;
+                    const tabIdx = line.indexOf('\t');
+                    if (tabIdx === -1) continue;
+                    const word = line.slice(0, tabIdx).toLowerCase();
+                    if (!/^[a-z']+$/.test(word)) continue;
+                    const rawIpa = line.slice(tabIdx + 1).split(',')[0].replace(/[\/\[\]ˈˌ]/g, '').trim();
+                    if (rawIpa && !lexicon[word]) {
+                        lexicon[word] = rawIpa;
+                        added++;
+                    }
+                }
+                loadExternalDictBtn.textContent = `Loaded (+${added.toLocaleString()})`;
+                wordCountBadge.textContent = `${Object.keys(lexicon).length.toLocaleString()} words loaded`;
+                showMessage(`Successfully loaded ${added.toLocaleString()} extra ${useUs ? 'en-US' : 'en-UK'} words!`, 'info');
+                runGenerator();
+            } catch (err) {
+                loadExternalDictBtn.disabled = false;
+                loadExternalDictBtn.textContent = 'Load Full CDN Dict';
+                showMessage(`Could not fetch external dictionary (${err.message}). Continuing with built-in lexicon.`, 'error');
+            }
+        }
+
+        // Event Listeners
+        generateBtn.addEventListener('click', runGenerator);
+        clearBtn.addEventListener('click', () => {
+            phraseInput.value = '';
+            runGenerator();
+            phraseInput.focus();
+        });
+        phraseInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') runGenerator();
+        });
+        accentSelect.addEventListener('change', runGenerator);
+        toleranceSelect.addEventListener('change', runGenerator);
+        loadExternalDictBtn.addEventListener('click', loadExternalDictionary);
+        toggleGuideBtn.addEventListener('click', () => {
+            guidePanel.classList.toggle('hidden');
+        });
+        document.querySelectorAll('.example-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                phraseInput.value = btn.dataset.example;
+                runGenerator();
+            });
+        });
+
+        // Initial run
+        runGenerator();
+    </script>
+</body>
+</html>
