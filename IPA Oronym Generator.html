@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IPA Oronym Generator</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono for IPA -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Subtle custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .ipa-badge {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* Smooth fade-in for results */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.25s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-10">
+        <div class="max-w-4xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-mono font-bold text-lg shadow-sm">
+                    /ə/
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold tracking-tight text-slate-900">IPA Oronym Generator</h1>
+                    <p class="text-xs text-slate-500 font-medium">Phonetic re-bracketing ranked by fewest words</p>
+                </div>
+            </div>
+            <button id="toggleDictBtn" class="text-xs sm:text-sm font-medium text-slate-600 hover:text-indigo-600 bg-slate-100 hover:bg-indigo-50 px-3 py-2 rounded-lg transition-colors flex items-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
+                <span class="hidden sm:inline">Dictionary</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-8">
+        
+        <!-- Input Card -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-7 mb-6">
+            <label for="phraseInput" class="block text-sm font-semibold text-slate-700 mb-2">
+                Enter an English phrase or IPA string
+            </label>
+            <div class="flex flex-col sm:flex-row gap-3">
+                <div class="relative flex-1">
+                    <input 
+                        type="text" 
+                        id="phraseInput" 
+                        placeholder="e.g., ice cream, four candles, real eyes..."
+                        value="ice cream"
+                        class="w-full px-4 py-3.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition-all text-base font-medium text-slate-900 placeholder:text-slate-400"
+                        autocomplete="off"
+                    >
+                    <button id="clearBtn" title="Clear input" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 hidden">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                    </button>
+                </div>
+                <button 
+                    id="generateBtn" 
+                    class="px-6 py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-semibold shadow-sm hover:shadow transition-all flex items-center justify-center gap-2 shrink-0"
+                >
+                    <span>Generate Oronyms</span>
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                </button>
+            </div>
+
+            <!-- Options & Quick Examples -->
+            <div class="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-slate-100">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider mr-1">Try:</span>
+                    <button class="example-chip text-xs font-medium bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 px-2.5 py-1 rounded-full transition-colors">ice cream</button>
+                    <button class="example-chip text-xs font-medium bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 px-2.5 py-1 rounded-full transition-colors">a nice man</button>
+                    <button class="example-chip text-xs font-medium bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 px-2.5 py-1 rounded-full transition-colors">four candles</button>
+                    <button class="example-chip text-xs font-medium bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 px-2.5 py-1 rounded-full transition-colors">real eyes</button>
+                    <button class="example-chip text-xs font-medium bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 px-2.5 py-1 rounded-full transition-colors">some others</button>
+                    <button class="example-chip text-xs font-medium bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 px-2.5 py-1 rounded-full transition-colors">the sky</button>
+                </div>
+
+                <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-600 shrink-0 select-none">
+                    <input type="checkbox" id="fuzzyVowelsToggle" class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                    <span>Relax unstressed vowels (ə/ɪ/æ)</span>
+                </label>
+            </div>
+        </section>
+
+        <!-- Error / Warning Message Box -->
+        <div id="messageBox" class="hidden mb-6 rounded-xl p-4 text-sm font-medium border"></div>
+
+        <!-- IPA Preview Bar -->
+        <section id="ipaPreviewSection" class="bg-slate-900 text-slate-100 rounded-2xl p-4 sm:p-5 mb-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="space-y-1">
+                <div class="text-xs font-semibold text-indigo-400 uppercase tracking-wider flex items-center gap-2">
+                    <span>Combined IPA Sound Stream</span>
+                    <span id="inputModeBadge" class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px] font-mono">TEXT → IPA</span>
+                </div>
+                <div id="ipaDisplay" class="font-mono text-xl sm:text-2xl font-semibold tracking-wide text-white break-all">
+                    /aɪskɹiːm/
+                </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <button id="copyIpaBtn" class="text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg transition-colors flex items-center gap-1.5 border border-slate-700">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                    <span>Copy IPA</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- Results Section -->
+        <section id="resultsSection">
+            <div class="flex items-center justify-between mb-4 px-1">
+                <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                    Ranked Oronyms
+                    <span id="resultCountBadge" class="text-xs font-semibold bg-indigo-100 text-indigo-700 px-2.5 py-0.5 rounded-full">0 found</span>
+                </h2>
+                <span class="text-xs text-slate-500 font-medium">Sorted by fewest words first</span>
+            </div>
+
+            <div id="resultsList" class="space-y-3">
+                <!-- Results injected here by JS -->
+            </div>
+
+            <!-- Empty State -->
+            <div id="emptyState" class="hidden bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+                <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 mx-auto flex items-center justify-center font-mono text-xl mb-3">
+                    ∅
+                </div>
+                <h3 class="text-base font-semibold text-slate-800 mb-1">No matching oronyms found</h3>
+                <p class="text-sm text-slate-500 max-w-md mx-auto mb-4">
+                    One or more sounds in this phrase aren't in the built-in phonetic dictionary yet. Try enabling <strong>Relax unstressed vowels</strong> or adding custom words in the Dictionary panel.
+                </p>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Dictionary Drawer / Modal -->
+    <div id="dictModal" class="fixed inset-0 z-50 hidden">
+        <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity" id="dictOverlay"></div>
+        <div class="fixed inset-y-0 right-0 max-w-md w-full bg-white shadow-2xl flex flex-col z-10 border-l border-slate-200">
+            <div class="p-5 border-b border-slate-200 flex items-center justify-between">
+                <div>
+                    <h2 class="text-lg font-bold text-slate-900">Phonetic Dictionary</h2>
+                    <p class="text-xs text-slate-500">Add custom words & IPA to expand oronym matching</p>
+                </div>
+                <button id="closeDictBtn" class="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            
+            <!-- Add Custom Word Form -->
+            <div class="p-5 bg-slate-50 border-b border-slate-200 space-y-3">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Add Custom Entry</h3>
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="text" id="customWordInput" placeholder="Word (e.g. llama)" class="px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none">
+                    <input type="text" id="customIpaInput" placeholder="IPA (e.g. lɑːmə)" class="px-3 py-2 text-sm font-mono rounded-lg border border-slate-300 bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none">
+                </div>
+                <button id="addCustomWordBtn" class="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-lg transition-colors">
+                    Add to Dictionary
+                </button>
+            </div>
+
+            <!-- Search Dictionary -->
+            <div class="p-3 border-b border-slate-100">
+                <input type="text" id="dictSearchInput" placeholder="Search dictionary words or IPA..." class="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-indigo-400 outline-none">
+            </div>
+
+            <!-- Word List -->
+            <div id="dictList" class="flex-1 overflow-y-auto p-3 space-y-1 font-mono text-sm">
+                <!-- Populated by JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="max-w-4xl w-full mx-auto px-4 sm:px-6 py-6 text-center text-xs text-slate-400">
+        Built as a single-file IPA Oronym Generator. Supports direct IPA input (wrap in <span class="font-mono text-slate-500">/slashes/</span>) or plain English text.
+    </footer>
+
+    <script>
+        // =========================================================================
+        // 1. BUILT-IN PHONETIC DICTIONARY (Word -> IPA without stress/slashes)
+        // Focused on high-frequency English words & classic oronym building blocks
+        // =========================================================================
+        const DEFAULT_LEXICON = {
+            // Classic Oronym Sets
+            "ice": "aɪs", "eyes": "aɪz", "i": "aɪ", "aye": "aɪ", "scream": "skɹiːm", "cream": "kɹiːm", "icecream": "aɪskɹiːm",
+            "a": "ə", "an": "ən", "nice": "naɪs", "man": "mæn", "iceman": "aɪsmæn",
+            "four": "fɔː", "for": "fɔː", "fork": "fɔːk", "handles": "hændəlz", "candles": "kændəlz", "can": "kæn", "dull": "dʌl", "dulls": "dʌlz", "and": "ænd",
+            "real": "ɹiːl", "realize": "ɹiːəlaɪz", "realise": "ɹiːəlaɪz", "lies": "laɪz", "lie": "laɪ",
+            "some": "sʌm", "sum": "sʌm", "others": "ʌðəz", "other": "ʌðə", "mother": "mʌðə", "mothers": "mʌðəz", "smothers": "smʌðəz", "smother": "smʌðə",
+            "the": "ðə", "sky": "skaɪ", "kiss": "kɪs", "this": "ðɪs", "guy": "ɡaɪ", "scuse": "skjuːz", "excuse": "ɪkskjuːz", "me": "miː", "while": "waɪl",
+            "wreck": "ɹɛk", "nice": "naɪs", "beach": "biːtʃ", "recognize": "ɹɛkəɡnaɪz", "speech": "spiːtʃ", "peach": "piːtʃ",
+            "nitrate": "naɪtɹeɪt", "night": "naɪt", "rate": "ɹeɪt", "knight": "naɪt", "ate": "eɪt", "eight": "eɪt", "great": "ɡɹeɪt", "grate": "ɡɹeɪt",
+            "grey": "ɡɹeɪ", "gray": "ɡɹeɪ", "day": "deɪ", "grade": "ɡɹeɪd", "aid": "eɪd", "ade": "eɪd",
+            "depend": "dɪpɛnd", "deep": "diːp", "end": "ɛnd", "in": "ɪn",
+            "lettuce": "lɛtɪs", "let": "lɛt", "us": "ʌs", "is": "ɪz",
+            "stuffy": "stʌfi", "nose": "nəʊz", "knows": "nəʊz", "no": "nəʊ", "know": "nəʊ", "stuff": "stʌf", "he": "hiː", "e": "iː",
+            "tea": "tiː", "t": "tiː", "sea": "siː", "see": "siː", "c": "siː", "be": "biː", "bee": "biː", "b": "biː",
+            "pea": "piː", "p": "piː", "key": "kiː", "we": "wiː", "wee": "wiː", "she": "ʃiː", "fee": "fiː",
+            "you": "juː", "u": "juː", "yew": "juː", "ewe": "juː", "are": "ɑː", "r": "ɑː", "our": "aʊə", "hour": "aʊə",
+            "to": "tuː", "too": "tuː", "two": "tuː", "do": "duː", "due": "djuː", "dew": "djuː",
+            "by": "baɪ", "buy": "baɪ", "bye": "baɪ", "my": "maɪ", "may": "meɪ", "why": "waɪ", "y": "waɪ",
+            "high": "haɪ", "hi": "haɪ", "tie": "taɪ", "pie": "paɪ", "pi": "paɪ", "die": "daɪ", "dye": "daɪ",
+            "sigh": "saɪ", "shy": "ʃaɪ", "cry": "kɹaɪ", "try": "tɹaɪ", "fry": "fɹaɪ", "dry": "dɹaɪ", "fly": "flaɪ",
+            "all": "ɔːl", "awl": "ɔːl", "ball": "bɔːl", "bawl": "bɔːl", "call": "kɔːl", "fall": "fɔːl", "hall": "hɔːl", "haul": "hɔːl",
+            "tall": "tɔːl", "wall": "wɔːl", "small": "smɔːl", "or": "ɔː", "ore": "ɔː", "oar": "ɔː", "awe": "ɔː",
+            "saw": "sɔː", "sore": "sɔː", "soar": "sɔː", "law": "lɔː", "lore": "lɔː", "raw": "ɹɔː", "roar": "ɹɔː",
+            "war": "wɔː", "wore": "wɔː", "more": "mɔː", "moor": "mɔː", "core": "kɔː", "corps": "kɔː",
+            "new": "njuː", "knew": "njuː", "gnu": "njuː", "blue": "bluː", "blew": "bluː", "flew": "fluː", "flu": "fluː",
+            "threw": "θɹuː", "through": "θɹuː", "true": "tɹuː", "grew": "ɡɹuː", "crew": "kɹuː", "who": "huː", "hoo": "huː",
+            "shoe": "ʃuː", "shoo": "ʃuː", "view": "vjuː", "few": "fjuː", "chew": "tʃuː", "zoo": "zuː",
+            "one": "wʌn", "won": "wʌn", "sun": "sʌn", "son": "sʌn", "run": "ɹʌn", "fun": "fʌn", "bun": "bʌn", "done": "dʌn",
+            "ton": "tʌn", "none": "nʌn", "nun": "nʌn", "gun": "ɡʌn", "under": "ʌndə", "up": "ʌp", "us": "ʌs", "of": "ʌv",
+            "it": "ɪt", "its": "ɪts", "sit": "sɪt", "set": "sɛt", "at": "æt", "cat": "kæt", "hat": "hæt", "bat": "bæt",
+            "mat": "mæt", "rat": "ɹæt", "fat": "fæt", "sat": "sæt", "that": "ðæt", "flat": "flæt", "chat": "tʃæt",
+            "as": "æz", "has": "hæz", "was": "wɒz", "not": "nɒt", "knot": "nɒt", "hot": "hɒt", "pot": "pɒt", "lot": "lɒt",
+            "got": "ɡɒt", "dot": "dɒt", "cot": "kɒt", "rot": "ɹɒt", "shot": "ʃɒt", "spot": "spɒt", "on": "ɒn", "off": "ɒf",
+            "go": "ɡəʊ", "so": "səʊ", "sew": "səʊ", "sow": "səʊ", "low": "ləʊ", "row": "ɹəʊ", "toe": "təʊ", "tow": "təʊ",
+            "bow": "bəʊ", "show": "ʃəʊ", "flow": "fləʊ", "glow": "ɡləʊ", "slow": "sləʊ", "snow": "snəʊ", "grow": "ɡɹəʊ",
+            "oh": "əʊ", "owe": "əʊ", "o": "əʊ", "own": "əʊn", "home": "həʊm", "bone": "bəʊn", "phone": "fəʊn", "stone": "stəʊn",
+            "time": "taɪm", "thyme": "taɪm", "line": "laɪn", "fine": "faɪn", "mine": "maɪn", "nine": "naɪn", "wine": "waɪn",
+            "light": "laɪt", "lite": "laɪt", "white": "waɪt", "right": "ɹaɪt", "write": "ɹaɪt", "rite": "ɹaɪt", "bright": "bɹaɪt",
+            "sight": "saɪt", "site": "saɪt", "cite": "saɪt", "might": "maɪt", "mite": "maɪt", "fight": "faɪt", "tight": "taɪt",
+            "day": "deɪ", "way": "weɪ", "weigh": "weɪ", "say": "seɪ", "pay": "peɪ", "play": "pleɪ", "stay": "steɪ",
+            "away": "əweɪ", "today": "tədeɪ", "make": "meɪk", "take": "teɪk", "lake": "leɪk", "cake": "keɪk", "bake": "beɪk",
+            "break": "bɹeɪk", "brake": "bɹeɪk", "stake": "steɪk", "steak": "steɪk", "wake": "weɪk", "shake": "ʃeɪk",
+            "rain": "ɹeɪn", "reign": "ɹeɪn", "rein": "ɹeɪn", "pain": "peɪn", "pane": "peɪn", "main": "meɪn", "mane": "meɪn",
+            "plain": "pleɪn", "plane": "pleɪn", "vain": "veɪn", "vein": "veɪn", "train": "tɹeɪn", "chain": "tʃeɪn", "brain": "bɹeɪn",
+            "air": "ɛə", "heir": "ɛə", "hair": "hɛə", "hare": "hɛə", "fair": "fɛə", "fare": "fɛə", "pair": "pɛə", "pear": "pɛə",
+            "bear": "bɛə", "bare": "bɛə", "stare": "stɛə", "stair": "stɛə", "care": "kɛə", "share": "ʃɛə", "there": "ðɛə", "their": "ðɛə",
+            "where": "wɛə", "wear": "wɛə", "here": "hɪə", "hear": "hɪə", "ear": "ɪə", "near": "nɪə", "dear": "dɪə", "deer": "dɪə",
+            "fear": "fɪə", "gear": "ɡɪə", "year": "jɪə", "clear": "klɪə", "tear": "tɪə", "tier": "tɪə",
+            "car": "kɑː", "bar": "bɑː", "far": "fɑː", "star": "stɑː", "jar": "dʒɑː", "par": "pɑː", "art": "ɑːt", "heart": "hɑːt", "hart": "hɑːt",
+            "part": "pɑːt", "start": "stɑːt", "cart": "kɑːt", "smart": "smɑːt", "dark": "dɑːk", "park": "pɑːk", "bark": "bɑːk", "mark": "mɑːk",
+            "hand": "hænd", "land": "lænd", "sand": "sænd", "band": "bænd", "stand": "stænd", "grand": "ɡɹænd",
+            "red": "ɹɛd", "read": "ɹɛd", "bread": "bɹɛd", "bred": "bɹɛd", "head": "hɛd", "bed": "bɛd", "fed": "fɛd", "led": "lɛd", "lead": "lɛd",
+            "dead": "dɛd", "said": "sɛd", "men": "mɛn", "ten": "tɛn", "pen": "pɛn", "hen": "hɛn", "den": "dɛn", "when": "wɛn", "then": "ðɛn",
+            "love": "lʌv", "dove": "dʌv", "above": "əbʌv", "of": "əv", "come": "kʌm", "home": "həʊm", "from": "fɹɒm",
+            "good": "ɡʊd", "wood": "wʊd", "would": "wʊd", "could": "kʊd", "should": "ʃʊd", "look": "lʊk", "book": "bʊk", "took": "tʊk",
+            "foot": "fʊt", "put": "pʊt", "full": "fʊl", "pull": "pʊl", "out": "aʊt", "about": "əbaʊt", "house": "haʊs", "mouse": "maʊs",
+            "now": "naʊ", "how": "haʊ", "cow": "kaʊ", "down": "daʊn", "town": "taʊn", "brown": "bɹaʊn", "crown": "kɹaʊn",
+            "sound": "saʊnd", "found": "faʊnd", "round": "ɹaʊnd", "ground": "ɡɹaʊnd", "bound": "baʊnd",
+            "boy": "bɔɪ", "toy": "tɔɪ", "joy": "dʒɔɪ", "voice": "vɔɪs", "choice": "tʃɔɪs", "noise": "nɔɪz",
+            "word": "wɜːd", "bird": "bɜːd", "heard": "hɜːd", "herd": "hɜːd", "first": "fɜːst", "work": "wɜːk", "turn": "tɜːn", "burn": "bɜːn",
+            "world": "wɜːld", "girl": "ɡɜːl", "her": "hɜː", "sir": "sɜː", "fur": "fɜː", "fir": "fɜː", "earn": "ɜːn", "urn": "ɜːn",
+            "water": "wɔːtə", "better": "bɛtə", "letter": "lɛtə", "never": "nɛvə", "ever": "ɛvə", "over": "əʊvə", "under": "ʌndə",
+            "father": "fɑːðə", "brother": "bɹʌðə", "sister": "sɪstə", "people": "piːpəl", "little": "lɪtəl", "apple": "æpəl",
+            "open": "əʊpən", "even": "iːvən", "seven": "sɛvən", "heaven": "hɛvən", "given": "ɡɪvən", "often": "ɒfən",
+            "in": "ɪn", "inn": "ɪn", "on": "ɒn", "an": "æn", "at": "æt", "is": "ɪz", "as": "æz", "am": "æm", "if": "ɪf", "it": "ɪt", "up": "ʌp",
+            "his": "hɪz", "him": "hɪm", "with": "wɪð", "will": "wɪl", "well": "wɛl", "all": "ɔːl", "also": "ɔːlsəʊ", "into": "ɪntuː",
+            "back": "bæk", "black": "blæk", "pack": "pæk", "track": "tɹæk", "sack": "sæk", "lack": "læk", "jack": "dʒæk",
+            "big": "bɪɡ", "dig": "dɪɡ", "pig": "pɪɡ", "wig": "wɪɡ", "fig": "fɪɡ", "win": "wɪn", "bin": "bɪn", "pin": "pɪn", "sin": "sɪn", "tin": "tɪn",
+            "thin": "θɪn", "spin": "spɪn", "skin": "skɪn", "fish": "fɪʃ", "dish": "dɪʃ", "wish": "wɪʃ", "kiss": "kɪs", "miss": "mɪs", "hiss": "hɪs",
+            "ice": "aɪs", "nice": "naɪs", "rice": "ɹaɪs", "mice": "maɪs", "dice": "daɪs", "price": "pɹaɪs", "slice": "slaɪs", "twice": "twaɪs",
+            "face": "feɪs", "place": "pleɪs", "race": "ɹeɪs", "space": "speɪs", "case": "keɪs", "base": "beɪs", "chase": "tʃeɪs", "grace": "ɡɹeɪs",
+            "name": "neɪm", "same": "seɪm", "game": "ɡeɪm", "came": "keɪm", "fame": "feɪm", "tame": "teɪm", "flame": "fleɪm", "blame": "bleɪm",
+            "old": "əʊld", "cold": "kəʊld", "gold": "ɡəʊld", "hold": "həʊld", "told": "təʊld", "sold": "səʊld", "bold": "bəʊld", "fold": "fəʊld",
+            "s": "ɛs", "m": "ɛm", "n": "ɛn", "f": "ɛf", "l": "ɛl", "x": "ɛks", "a": "eɪ", "i": "aɪ", "k": "keɪ", "j": "dʒeɪ"
+        };
+
+        // Mutable runtime dictionary
+        let lexicon = { ...DEFAULT_LEXICON };
+        // Reverse lookup: IPA string -> array of words
+        let ipaToWords = {};
+
+        // =========================================================================
+        // 2. IPA NORMALIZATION & GRAPHEME-TO-IPA FALLBACK
+        // =========================================================================
+        function normalizeIPA(str, fuzzyVowels = false) {
+            let s = str
+                .toLowerCase()
+                .replace(/[\/\[\]ˈˌ.\s\-_'",.!?]/g, '') // Strip slashes, stress, punctuation, spaces
+                .replace(/r/g, 'ɹ')                       // Standardize rhotic r
+                .replace(/g/g, 'ɡ')                       // Standardize script g
+                .replace(/ː/g, 'ː')                       // Keep length mark
+                .replace(/ɜɹ/g, 'ɜː')                     // Merge US rhotic schwa
+                .replace(/əɹ/g, 'ə');
+
+            if (fuzzyVowels) {
+                // Collapse unstressed/close vowels to schwa for looser oronym matching
+                s = s.replace(/[əɪæʌʊ]/g, 'ə');
+            }
+            return s;
+        }
+
+        function rebuildReverseIndex(fuzzyVowels = false) {
+            ipaToWords = {};
+            for (const [word, rawIpa] of Object.entries(lexicon)) {
+                const key = normalizeIPA(rawIpa, fuzzyVowels);
+                if (!key) continue;
+                if (!ipaToWords[key]) {
+                    ipaToWords[key] = [];
+                }
+                if (!ipaToWords[key].includes(word)) {
+                    ipaToWords[key].push(word);
+                }
+            }
+        }
+
+        // Simple rule-based fallback for unknown words so user always gets an IPA stream
+        function fallbackWordToIPA(word) {
+            let w = word.toLowerCase().replace(/[^a-z]/g, '');
+            if (!w) return '';
+            const rules = [
+                [/tion/g, 'ʃən'], [/sion/g, 'ʒən'], [/igh/g, 'aɪ'], [/eigh/g, 'eɪ'],
+                [/oo/g, 'uː'], [/ee/g, 'iː'], [/ea/g, 'iː'], [/ai/g, 'eɪ'], [/ay/g, 'eɪ'],
+                [/oa/g, 'əʊ'], [/ow/g, 'aʊ'], [/ou/g, 'aʊ'], [/oi/g, 'ɔɪ'], [/oy/g, 'ɔɪ'],
+                [/sh/g, 'ʃ'], [/ch/g, 'tʃ'], [/th/g, 'θ'], [/ng/g, 'ŋ'], [/ph/g, 'f'],
+                [/ck/g, 'k'], [/qu/g, 'kw'], [/wh/g, 'w'], [/ar/g, 'ɑː'], [/or/g, 'ɔː'],
+                [/er/g, 'ə'], [/ir/g, 'ɜː'], [/ur/g, 'ɜː'],
+                [/c(?=[eiy])/g, 's'], [/c/g, 'k'], [/g/g, 'ɡ'], [/j/g, 'dʒ'],
+                [/y$/g, 'i'], [/y/g, 'j'], [/r/g, 'ɹ'],
+                [/a/g, 'æ'], [/e/g, 'ɛ'], [/i/g, 'ɪ'], [/o/g, 'ɒ'], [/u/g, 'ʌ']
+            ];
+            for (const [regex, replacement] of rules) {
+                w = w.replace(regex, replacement);
+            }
+            return w;
+        }
+
+        // =========================================================================
+        // 3. ORONYM SEGMENTATION ENGINE (DP / Memoized Recursion)
+        // Finds valid word decompositions ranked by fewest words first
+        // =========================================================================
+        function findOronyms(ipaStream, maxResults = 60) {
+            const n = ipaStream.length;
+            if (n === 0) return [];
+
+            // Memoization table: index -> array of word-count-sorted phrase arrays (limited to keep fast)
+            const memo = new Map();
+            const MAX_PER_NODE = 40;
+
+            function solve(pos) {
+                if (pos === n) return [[]];
+                if (memo.has(pos)) return memo.get(pos);
+
+                let results = [];
+                // Try matching longest possible IPA substrings first (greedy bias for fewest words)
+                const maxLen = Math.min(18, n - pos);
+                for (let len = maxLen; len >= 1; len--) {
+                    const sub = ipaStream.slice(pos, pos + len);
+                    const words = ipaToWords[sub];
+                    if (words) {
+                        const tails = solve(pos + len);
+                        for (const tail of tails) {
+                            for (const word of words) {
+                                results.push([word, ...tail]);
+                                if (results.length >= MAX_PER_NODE * 2) break;
+                            }
+                            if (results.length >= MAX_PER_NODE * 2) break;
+                        }
+                    }
+                }
+
+                // Sort by fewest words first at each node and cap to avoid exponential blowup
+                results.sort((a, b) => a.length - b.length);
+                if (results.length > MAX_PER_NODE) {
+                    results = results.slice(0, MAX_PER_NODE);
+                }
+
+                memo.set(pos, results);
+                return results;
+            }
+
+            const rawPhrases = solve(0);
+
+            // Deduplicate & sort strictly by fewest words first, then alphabetically
+            const seen = new Set();
+            const unique = [];
+            for (const arr of rawPhrases) {
+                const text = arr.join(' ');
+                if (!seen.has(text)) {
+                    seen.add(text);
+                    unique.push({
+                        words: arr,
+                        text: text,
+                        wordCount: arr.length
+                    });
+                }
+            }
+
+            unique.sort((a, b) => {
+                if (a.wordCount !== b.wordCount) return a.wordCount - b.wordCount;
+                return a.text.localeCompare(b.text);
+            });
+
+            return unique.slice(0, maxResults);
+        }
+
+        // =========================================================================
+        // 4. UI CONTROLLERS & EVENT HANDLERS
+        // =========================================================================
+        const phraseInput = document.getElementById('phraseInput');
+        const clearBtn = document.getElementById('clearBtn');
+        const generateBtn = document.getElementById('generateBtn');
+        const fuzzyVowelsToggle = document.getElementById('fuzzyVowelsToggle');
+        const ipaDisplay = document.getElementById('ipaDisplay');
+        const inputModeBadge = document.getElementById('inputModeBadge');
+        const resultsList = document.getElementById('resultsList');
+        const resultCountBadge = document.getElementById('resultCountBadge');
+        const emptyState = document.getElementById('emptyState');
+        const messageBox = document.getElementById('messageBox');
+        const copyIpaBtn = document.getElementById('copyIpaBtn');
+
+        // Dictionary Modal elements
+        const dictModal = document.getElementById('dictModal');
+        const toggleDictBtn = document.getElementById('toggleDictBtn');
+        const closeDictBtn = document.getElementById('closeDictBtn');
+        const dictOverlay = document.getElementById('dictOverlay');
+        const dictList = document.getElementById('dictList');
+        const dictSearchInput = document.getElementById('dictSearchInput');
+        const customWordInput = document.getElementById('customWordInput');
+        const customIpaInput = document.getElementById('customIpaInput');
+        const addCustomWordBtn = document.getElementById('addCustomWordBtn');
+
+        function showMessage(msg, type = 'info') {
+            messageBox.textContent = msg;
+            messageBox.className = 'mb-6 rounded-xl p-4 text-sm font-medium border ' + (
+                type === 'warning'
+                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                    : type === 'error'
+                    ? 'bg-red-50 text-red-800 border-red-200'
+                    : 'bg-indigo-50 text-indigo-800 border-indigo-200'
+            );
+            messageBox.classList.remove('hidden');
+        }
+
+        function hideMessage() {
+            messageBox.classList.add('hidden');
+        }
+
+        function runGenerator() {
+            hideMessage();
+            const rawInput = phraseInput.value.trim();
+            clearBtn.classList.toggle('hidden', rawInput.length === 0);
+
+            if (!rawInput) {
+                ipaDisplay.textContent = '//';
+                resultsList.innerHTML = '';
+                resultCountBadge.textContent = '0 found';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            const fuzzy = fuzzyVowelsToggle.checked;
+            rebuildReverseIndex(fuzzy);
+
+            let combinedIpa = '';
+            let isDirectIpa = /^\/.*\/$/.test(rawInput);
+
+            if (isDirectIpa) {
+                inputModeBadge.textContent = 'DIRECT IPA';
+                combinedIpa = normalizeIPA(rawInput, fuzzy);
+            } else {
+                inputModeBadge.textContent = 'TEXT → IPA';
+                const tokens = rawInput.toLowerCase().replace(/[^a-z\s']/g, '').split(/\s+/).filter(Boolean);
+                const unknownWords = [];
+                const ipaParts = [];
+
+                for (const token of tokens) {
+                    if (lexicon[token]) {
+                        ipaParts.push(lexicon[token]);
+                    } else {
+                        unknownWords.push(token);
+                        ipaParts.push(fallbackWordToIPA(token));
+                    }
+                }
+                combinedIpa = normalizeIPA(ipaParts.join(''), fuzzy);
+
+                if (unknownWords.length > 0) {
+                    showMessage(
+                        `Approximated IPA for unknown word(s): ${unknownWords.join(', ')}. For exact matches, you can add them in the Dictionary.`,
+                        'warning'
+                    );
+                }
+            }
+
+            ipaDisplay.textContent = `/${combinedIpa}/`;
+
+            const matches = findOronyms(combinedIpa);
+            renderResults(matches, rawInput.toLowerCase().replace(/\s+/g, ' ').trim());
+        }
+
+        function renderResults(matches, originalNormalized) {
+            resultsList.innerHTML = '';
+            resultCountBadge.textContent = `${matches.length} found`;
+
+            if (matches.length === 0) {
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            matches.forEach((item, index) => {
+                const isOriginal = item.text === originalNormalized;
+                const card = document.createElement('div');
+                card.style.animationDelay = `${Math.min(index * 25, 300)}ms`;
+                card.className = `animate-fade-in bg-white rounded-xl p-4 border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    isOriginal
+                        ? 'border-indigo-300 bg-indigo-50/40 shadow-sm'
+                        : 'border-slate-200 hover:border-indigo-300 hover:shadow-sm'
+                }`;
+
+                const left = document.createElement('div');
+                left.className = 'flex flex-wrap items-center gap-2';
+
+                // Rank number
+                const rank = document.createElement('span');
+                rank.className = 'text-xs font-bold text-slate-400 w-6 text-center';
+                rank.textContent = `#${index + 1}`;
+                left.appendChild(rank);
+
+                // Word pills with individual IPA tooltips
+                const wordsWrap = document.createElement('div');
+                wordsWrap.className = 'flex flex-wrap items-center gap-1.5';
+                item.words.forEach(w => {
+                    const chip = document.createElement('span');
+                    chip.className = 'inline-flex flex-col px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-900 font-semibold text-base';
+                    chip.innerHTML = `<span>${w}</span><span class="text-[10px] font-mono font-normal text-slate-500">/${lexicon[w] || ''}/</span>`;
+                    wordsWrap.appendChild(chip);
+                });
+                left.appendChild(wordsWrap);
+
+                if (isOriginal) {
+                    const origBadge = document.createElement('span');
+                    origBadge.className = 'text-[10px] uppercase tracking-wider font-bold bg-indigo-600 text-white px-2 py-0.5 rounded-full ml-1';
+                    origBadge.textContent = 'Original';
+                    left.appendChild(origBadge);
+                }
+
+                // Right: Word Count Badge
+                const right = document.createElement('div');
+                right.className = 'flex items-center gap-2 shrink-0 self-end sm:self-center';
+                const countBadge = document.createElement('span');
+                countBadge.className = `text-xs font-bold px-3 py-1.5 rounded-full ${
+                    item.wordCount === 1
+                        ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                        : item.wordCount === 2
+                        ? 'bg-sky-100 text-sky-800 border border-sky-200'
+                        : 'bg-slate-100 text-slate-700 border border-slate-200'
+                }`;
+                countBadge.textContent = `${item.wordCount} ${item.wordCount === 1 ? 'word' : 'words'}`;
+                right.appendChild(countBadge);
+
+                card.appendChild(left);
+                card.appendChild(right);
+                resultsList.appendChild(card);
+            });
+        }
+
+        // Dictionary Modal Functions
+        function renderDictionary(filter = '') {
+            const q = filter.toLowerCase().trim();
+            const entries = Object.entries(lexicon)
+                .filter(([w, ipa]) => !q || w.includes(q) || ipa.includes(q))
+                .sort((a, b) => a[0].localeCompare(b[0]));
+
+            dictList.innerHTML = entries.map(([word, ipa]) => `
+                <div class="flex items-center justify-between px-3 py-1.5 rounded-lg hover:bg-slate-50 border border-transparent hover:border-slate-200">
+                    <span class="font-sans font-semibold text-slate-800">${word}</span>
+                    <span class="text-indigo-600 text-xs">/${ipa}/</span>
+                </div>
+            `).join('');
+        }
+
+        function openDict() {
+            renderDictionary(dictSearchInput.value);
+            dictModal.classList.remove('hidden');
+        }
+        function closeDict() {
+            dictModal.classList.add('hidden');
+        }
+
+        // Event Listeners
+        generateBtn.addEventListener('click', runGenerator);
+        phraseInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') runGenerator();
+        });
+        phraseInput.addEventListener('input', () => {
+            clearBtn.classList.toggle('hidden', phraseInput.value.length === 0);
+        });
+        clearBtn.addEventListener('click', () => {
+            phraseInput.value = '';
+            phraseInput.focus();
+            runGenerator();
+        });
+        fuzzyVowelsToggle.addEventListener('change', runGenerator);
+
+        document.querySelectorAll('.example-chip').forEach(btn => {
+            btn.addEventListener('click', () => {
+                phraseInput.value = btn.textContent;
+                runGenerator();
+            });
+        });
+
+        copyIpaBtn.addEventListener('click', () => {
+            const text = ipaDisplay.textContent;
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textarea);
+
+            const orig = copyIpaBtn.innerHTML;
+            copyIpaBtn.innerHTML = `<span>Copied!</span>`;
+            setTimeout(() => { copyIpaBtn.innerHTML = orig; }, 1500);
+        });
+
+        toggleDictBtn.addEventListener('click', openDict);
+        closeDictBtn.addEventListener('click', closeDict);
+        dictOverlay.addEventListener('click', closeDict);
+        dictSearchInput.addEventListener('input', (e) => renderDictionary(e.target.value));
+
+        addCustomWordBtn.addEventListener('click', () => {
+            const w = customWordInput.value.trim().toLowerCase();
+            const ipa = customIpaInput.value.trim().replace(/[\/\[\]]/g, '');
+            if (!w || !ipa) return;
+            lexicon[w] = ipa;
+            customWordInput.value = '';
+            customIpaInput.value = '';
+            renderDictionary(dictSearchInput.value);
+            runGenerator();
+        });
+
+        // Initial run on load
+        window.addEventListener('DOMContentLoaded', runGenerator);
+    </script>
+</body>
+</html>
